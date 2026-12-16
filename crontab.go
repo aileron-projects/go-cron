@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// Crontab is a cron table.
-// Use [Parse] to instanciate a Crontab.
+// Crontab is a parsed cron expression.
+// Use [Parse] to create a Crontab.
 type Crontab struct {
 	second  uint64
 	minute  uint64
@@ -20,8 +20,9 @@ type Crontab struct {
 	timeNow func() time.Time
 }
 
-// schedulableIn10years returns if the crontab can schedule in 10 years.
-// No reason to 10 years. Mybe 1 year is enough.
+// schedulableIn10years reports whether the crontab has at least
+// one scheduled day within the next 10 years.
+// There is no particular reason for 10 years; 1 year may be enough.
 func (c *Crontab) schedulableIn10years() bool {
 	now := c.timeNow()
 	var day, week int
@@ -39,7 +40,7 @@ func (c *Crontab) schedulableIn10years() bool {
 }
 
 // WithTimeFunc replaces the internal clock.
-// nil will be ignored.
+// A nil timeNow is ignored.
 func (c *Crontab) WithTimeFunc(timeNow func() time.Time) {
 	if timeNow == nil {
 		return
@@ -47,21 +48,21 @@ func (c *Crontab) WithTimeFunc(timeNow func() time.Time) {
 	c.timeNow = timeNow
 }
 
-// Now returns the current time returned from the internal clock.
+// Now returns the current time from the internal clock.
 // Use [Crontab.WithTimeFunc] to replace the internal clock.
 func (c *Crontab) Now() time.Time {
 	return c.timeNow()
 }
 
 // Next returns the next scheduled time.
-// It internally calls [Crontab.NextAfter] with the current time
-// returned from the internal clock.
+// It calls [Crontab.NextAfter] with the current time
+// from the internal clock.
 func (c *Crontab) Next() time.Time {
 	return c.NextAfter(c.timeNow())
 }
 
-// NexAfter returns the next scheduled time after t.
-// Timezone of the returned time is the same as given t.
+// NextAfter returns the next scheduled time after t.
+// The returned time has the same location as t.
 func (c *Crontab) NextAfter(t time.Time) time.Time {
 	now := t
 	loc := now.Location()
@@ -84,13 +85,13 @@ func (c *Crontab) NextAfter(t time.Time) time.Time {
 			hour, min, sec = -1, -1, -1
 			continue
 		}
-		if c.day&(1<<day) == 0 || c.week&(1<<week) == 0 { // No schedule this day and day of week.
+		if c.day&(1<<day) == 0 || c.week&(1<<week) == 0 { // No schedule on this day of month or day of week.
 			now = now.Add(24 * time.Hour) // Move to the next day.
 			hour, min, sec = -1, -1, -1
 			continue
 		}
 
-		s := nextTime(c.second, sec, 59) // Check next scheduled second.
+		s := nextTime(c.second, sec, 59) // Find the next scheduled second.
 
 		m := min
 		if min == -1 || !(s > sec) || c.minute&(1<<min) == 0 {
@@ -111,7 +112,8 @@ func (c *Crontab) NextAfter(t time.Time) time.Time {
 	}
 }
 
-// nextTime returns next schedule time.
+// nextTime returns the next scheduled value after now.
+// It wraps around to the smallest value if none is found up to max.
 // max should be
 //   - 23 for hours
 //   - 59 for minutes
@@ -130,8 +132,8 @@ func nextTime(targets uint64, now int, max int) int {
 	return 0
 }
 
-// Parse parses the given cron expression and returns Crontab.
-// The syntax follows
+// Parse parses the given cron expression and returns a Crontab.
+// The syntax is as follows.
 //
 //	TZ=UTC * * * * * *
 //	|      | | | | | |
@@ -148,15 +150,15 @@ func nextTime(targets uint64, now int, max int) int {
 //	Timezone     | No       | Timezone name   |
 //	Second       | No       | 0-59            | * / , -
 //	Minute       | Yes      | 0-59            | * / , -
-//	Hours        | Yes      | 0-23            | * / , -
+//	Hour         | Yes      | 0-23            | * / , -
 //	Day of month | Yes      | 1-31            | * / , -
 //	Month        | Yes      | 1-12 or JAN-DEC | * / , -
 //	Day of week  | Yes      | 0-6 or SUN-SAT  | * / , -
 //
-// Note that the "Day of month" and the "Day of week" are
-// evaluated with AND condition.
+// Note that "Day of month" and "Day of week" are combined
+// with AND, unlike standard cron, which uses OR.
 //
-// Following aliases are defined for convenience.
+// The following aliases are defined for convenience.
 //
 //	Alias name | Alias value | Usage example         |
 //	---------- | ----------- | --------------------- |
@@ -173,10 +175,10 @@ func nextTime(targets uint64, now int, max int) int {
 //	@friday    | 0 0 * * 5   | TZ=UTC @friday        |
 //	@saturday  | 0 0 * * 6   | TZ=UTC @saturday      |
 //
-// In addition, "@every <Duration>" expression can be used.
-// Format of the duration must follow the [time.ParseDuration].
+// In addition, the "@every <duration>" expression can be used.
+// The duration must be in the format accepted by [time.ParseDuration].
 //
-// Example of "@every" expression.
+// Examples of the "@every" expression:
 //
 //	Duration  | Resolved Cron        | Notes                 |
 //	--------- | -------------------- | --------------------- |
@@ -185,14 +187,14 @@ func nextTime(targets uint64, now int, max int) int {
 //	1s        | */1 * * * * *        |                       |
 //	1m        | 0 */1 * * * *        |                       |
 //	1h        | 0 0 */1 * * *        |                       |
-//	61s       | */1 */1 * * *        |                       |
+//	61s       | */1 */1 * * * *      |                       |
 //	15m30s    | */30 */15 * * * *    |                       |
 //	65m30s    | */30 */5 */1 * * *   |                       |
 //	1h30m     | 0 */30 */1 * * *     |                       |
 //	23h59m59s | */59 */59 */23 * * * |                       |
 //	24h       | ERROR                | Duration must be <24h |
 //
-// See the references.
+// References:
 //   - https://en.wikipedia.org/wiki/Cron
 //   - https://crontab.guru/
 //   - https://crontab.cronhub.io/
@@ -250,7 +252,7 @@ func Parse(crontab string) (*Crontab, error) {
 	return c, nil
 }
 
-// replaceAlias replaces aliases.
+// replaceAlias replaces aliases with their equivalent cron expressions.
 func replaceAlias(exp string) string {
 	if strings.Count(exp, "@") > 1 {
 		return exp // Invalid expression. Return as-is.
@@ -301,9 +303,9 @@ func replaceAlias(exp string) string {
 	return exp
 }
 
-// normalizeMonth returns normalized month expression.
-// normalizeMonth returns "1"-"12" by replacing "JAN"-"DEC".
-// It treats all alphabets case insensitive.
+// normalizeMonth returns the normalized month expression
+// by replacing "JAN"-"DEC" with "1"-"12".
+// Letters are matched case-insensitively.
 func normalizeMonth(exp string) string {
 	if regexp.MustCompile(`[a-zA-Z]{4,}`).MatchString(exp) {
 		return exp // Invalid expression. Return as-is.
@@ -332,9 +334,9 @@ func normalizeMonth(exp string) string {
 	return val
 }
 
-// normalizeWeek returns normalized week expression.
-// normalizeWeek returns "0"-"6" by replacing "SUN"-"SAT".
-// It treats all alphabets case insensitive.
+// normalizeWeek returns the normalized day-of-week expression
+// by replacing "SUN"-"SAT" with "0"-"6".
+// Letters are matched case-insensitively.
 func normalizeWeek(exp string) string {
 	if regexp.MustCompile(`[a-zA-Z]{4,}`).MatchString(exp) {
 		return exp // Invalid expression. Return as-is.
@@ -358,11 +360,11 @@ func normalizeWeek(exp string) string {
 	return val
 }
 
-// parseValue parses each fields of cron expression.
+// parseValue parses a field of a cron expression.
 // Allowed expressions are listed below.
-// Other expression results in an error.
-// It is always be failure if the given min and max is min>max,
-// Both min and max MUST be zero or grater than zero.
+// Any other expression results in an error.
+// It always fails if min > max.
+// Both min and max MUST be zero or greater.
 //
 //   - Wildcard           : "*"
 //   - Number             : "5"
@@ -410,9 +412,9 @@ func parseValue(exp string, min, max int) (cron uint64, err error) {
 	return result, nil
 }
 
-// toBitArray returns bit array that represents
-// value range. Returned value has flags between
-// min and max by step.
+// toBitArray returns a bit array that represents
+// a value range. The returned value has bits set from
+// min to max at intervals of step.
 func toBitArray(min, max, step int) uint64 {
 	v := uint64(0)
 	for i := min; i <= max; i += step {
@@ -422,14 +424,14 @@ func toBitArray(min, max, step int) uint64 {
 }
 
 // parseRange returns the value range of the given expression.
-// Allowed formats are wildcard, number and range.
-// It is always be failure if the given min and max is min>max,
-// Both min and max MUST be zero or grater than zero.
+// Allowed formats are wildcard, number, and range.
+// It always fails if min > max.
+// Both min and max MUST be zero or greater.
 //
-//   - Wildcard : "*"      returns min,max and true
-//   - Number   : "5"      returns 5,5 and true
-//   - Range    : "10-20"  returns 10,20 and true
-//   - Others   :          returns 0,0 and false
+//   - Wildcard : "*"      returns min, max and nil
+//   - Number   : "5"      returns 5, 5 and nil
+//   - Range    : "10-20"  returns 10, 20 and nil
+//   - Others   :          returns 0, 0 and an error
 func parseRange(exp string, min, max int) (int, int, error) {
 	if min > max || min < 0 || max < 0 { // This is not allowed.
 		return 0, 0, fmt.Errorf("require 0 <= min <= max")
@@ -440,7 +442,7 @@ func parseRange(exp string, min, max int) (int, int, error) {
 	}
 
 	if !strings.Contains(exp, "-") {
-		val, err := strconv.Atoi(exp) // exps is just a umber.
+		val, err := strconv.Atoi(exp) // exp is just a number.
 		if err != nil {
 			return 0, 0, fmt.Errorf("not an integer: `%s`", exp)
 		}

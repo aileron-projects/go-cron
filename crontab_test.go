@@ -83,8 +83,8 @@ func TestCrontab_NextAfter(t *testing.T) {
 		"case48":             {"TZ=Local 0 0 0 1 */5 *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.Local), time.Date(2000, 6, 1, 0, 0, 0, 0, time.Local)},
 		"case49":             {"TZ=UTC   0 0 0 1 */5 *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 6, 1, 0, 0, 0, 0, time.UTC)},
 		"case50":             {"TZ=UTC   0 0 0 1 */5 *", time.Date(2000, 12, 31, 23, 59, 59, 0, time.UTC), time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)}, // Increment year.
-		"case51":             {"TZ=Local 0 0 0 * * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.Local), time.Date(2000, 1, 2, 0, 0, 0, 0, time.Local)},  // 2000/01/01=SAT > 2000/01/01=SUN
-		"case52":             {"TZ=UTC   0 0 0 * * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 2, 0, 0, 0, 0, time.UTC)},      // 2000/01/01=SAT > 2000/01/01=SUN
+		"case51":             {"TZ=Local 0 0 0 * * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.Local), time.Date(2000, 1, 2, 0, 0, 0, 0, time.Local)},  // 2000/01/01=SAT > 2000/01/02=SUN
+		"case52":             {"TZ=UTC   0 0 0 * * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 2, 0, 0, 0, 0, time.UTC)},      // 2000/01/01=SAT > 2000/01/02=SUN
 		"case53":             {"TZ=Local 0 0 0 * * FRI", time.Date(2000, 1, 1, 0, 0, 0, 0, time.Local), time.Date(2000, 1, 7, 0, 0, 0, 0, time.Local)},  // 2000/01/01=SAT > 2000/01/07=FRI
 		"case54":             {"TZ=UTC   0 0 0 * * FRI", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 7, 0, 0, 0, 0, time.UTC)},      // 2000/01/01=SAT > 2000/01/07=FRI
 		"Day31_01":           {"0 0 0 31 * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 31, 0, 0, 0, 0, time.UTC)},               // 1/1 > 1/31
@@ -93,7 +93,7 @@ func TestCrontab_NextAfter(t *testing.T) {
 		"LeapYear_01":        {"0 0 0 29 2 *", time.Date(2000, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 2, 29, 0, 0, 0, 0, time.UTC)},               // 2000/02/01 > 2000/02/29
 		"LeapYear_02":        {"0 0 0 29 2 *", time.Date(2000, 2, 29, 0, 0, 0, 0, time.UTC), time.Date(2004, 2, 29, 0, 0, 0, 0, time.UTC)},              // 2000/02/29 > 2004/02/29
 		"LeapYear_03":        {"0 0 0 29 2 *", time.Date(2000, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2004, 2, 29, 0, 0, 0, 0, time.UTC)},               // 2000/03/01 > 2004/02/29
-		"Day&WeekDay_01":     {"0 0 0 23 * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 23, 0, 0, 0, 0, time.UTC)},             // 2000/01/01=SUN > 2 2000/01/23=SUN
+		"Day&WeekDay_01":     {"0 0 0 23 * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 23, 0, 0, 0, 0, time.UTC)},             // 2000/01/01=SAT > 2000/01/23=SUN
 		"Day&WeekDay_02":     {"0 0 0 23 * SUN", time.Date(2000, 1, 23, 0, 0, 0, 0, time.UTC), time.Date(2000, 4, 23, 0, 0, 0, 0, time.UTC)},            // 2000/01/23=SUN > 2000/04/23=SUN
 		"At 1sec":            {"1 * * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 1, 0, time.UTC)},
 		"At 1min":            {"1 1 * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 1, 1, 0, time.UTC)},

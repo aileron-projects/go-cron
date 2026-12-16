@@ -1,13 +1,13 @@
 package cron
 
-// ParseError reports cron parse error.
+// ParseError reports an error that occurred while parsing a cron expression.
 type ParseError struct {
 	Inner error  // Inner is the inner error.
 	What  string // What is the invalid item.
 	Value string // Value is the given invalid value.
 }
 
-// Unwrap returns the inner error if any.
+// Unwrap returns the inner error, if any.
 func (e *ParseError) Unwrap() error {
 	return e.Inner
 }

@@ -6,17 +6,17 @@ import (
 	"time"
 )
 
-// Event is the events of cron jobs.
+// Event represents an event of a cron job.
 type Event string
 
 const (
-	EventJobRun      Event = "JobRun"      // EventJobRun triggered when job is scheduled and run.
-	EventJobAccepted Event = "JobAccepted" // EventJobAccepted triggered when job was accepted to the job queue.
-	EventJobDeclined Event = "JobDeclined" // EventJobAccepted triggered when job was declined (max concurrency limit was reached).
-	EventJobStarted  Event = "JobStarted"  // EventJobStarted triggered just before [Config.JobFunc] is called.
-	EventJobExited   Event = "JobExited"   // EventJobExited triggered just after [Config.JobFunc] is returned.
-	EventJobFailed   Event = "JobFailed"   // EventJobFailed triggered when [Config.JobFunc] returned an error. This trigger is before [EventJobExited].
-	EventJobPanicked Event = "JobPanicked" // EventJobPanicked triggered when [Config.JobFunc] panicked. This trigger is before [EventJobExited].
+	EventJobRun      Event = "JobRun"      // EventJobRun is triggered when a job is scheduled to run.
+	EventJobAccepted Event = "JobAccepted" // EventJobAccepted is triggered when a job is accepted into the job queue.
+	EventJobDeclined Event = "JobDeclined" // EventJobDeclined is triggered when a job is declined because the max concurrency limit has been reached.
+	EventJobStarted  Event = "JobStarted"  // EventJobStarted is triggered just before [Config.JobFunc] is called.
+	EventJobExited   Event = "JobExited"   // EventJobExited is triggered just after [Config.JobFunc] returns.
+	EventJobFailed   Event = "JobFailed"   // EventJobFailed is triggered when [Config.JobFunc] returns an error. It is triggered before [EventJobExited].
+	EventJobPanicked Event = "JobPanicked" // EventJobPanicked is triggered when [Config.JobFunc] panics. It is triggered before [EventJobExited].
 )
 
 // Config is the configuration for the [Cron].
@@ -24,34 +24,34 @@ type Config struct {
 	// Crontab is the cron expression.
 	// See [Parse] for the syntax.
 	Crontab string
-	// MaxConcurrency is the maximum concurrency
-	// of the currently running JobFunc.
+	// MaxConcurrency is the maximum number of
+	// JobFunc calls that can run concurrently.
 	// Values should be 1, 2, ...
-	// 1 means exactly 1 job at a time.
+	// 1 means only one job runs at a time.
 	// If less than 1, 1 is used.
 	MaxConcurrency int
-	// MaxRetry is the maximum number to retry
-	// when the JobFunc returned non-nil error.
+	// MaxRetry is the maximum number of retries
+	// when the JobFunc returns a non-nil error.
 	// Values should be 0, 1, 2, ...
 	// 0 means no retry. If less than 0, 0 is used.
 	MaxRetry int
 	// JobFunc is the job to run.
 	JobFunc func(context.Context) error
-	// WithContext provides a context which passed to the [Job.Run].
-	// This is called once for a run and not called for retry.
+	// WithContext provides the context passed to [Config.JobFunc].
+	// It is called once per run and is not called again on retries.
 	// [context.Background] is used when WithContext is nil.
 	WithContext func() context.Context
-	// EventHook is the function that hooks [Event]s.
-	// The [Event] is notified through the first argument.
-	// Additional information such as error is passed by a
-	// depending on the event type.
-	// 	- For EventJobFailed: error is given by a[0].
-	// 	- For EventJobPanicked: recovered value given by a[0].
+	// EventHook is a function that receives [Event]s.
+	// The [Event] is passed as the first argument.
+	// Additional information, such as an error, is passed
+	// through a depending on the event type.
+	// 	- For EventJobFailed: the error is given as a[0].
+	// 	- For EventJobPanicked: the recovered value is given as a[0].
 	EventHook func(e Event, a ...any)
 }
 
 // NewCron returns a new instance of [Cron].
-// JobFunc must not be nil, otherwise the returned Cron panics.
+// JobFunc must not be nil; otherwise, the returned Cron panics when it runs a job.
 func NewCron(c *Config) (*Cron, error) {
 	ct, err := Parse(c.Crontab)
 	if err != nil {
@@ -72,35 +72,35 @@ func NewCron(c *Config) (*Cron, error) {
 
 // Cron schedules and runs jobs based on [Crontab].
 type Cron struct {
-	// started represents if the cron is started or not.
-	// It cannot start
+	// started reports whether the cron has been started.
+	// It prevents the cron from being started more than once at a time.
 	started atomic.Bool
 	cron    *Crontab
 	runner  *runner
-	// stop stops the cron working.
+	// stop is used to stop the cron.
 	stop      chan struct{}
 	timeAfter func(time.Duration) <-chan time.Time
 }
 
-// WithTimeAfterFunc replaces internal wait functions.
+// WithTimeAfterFunc replaces the internal wait function.
 func (c *Cron) WithTimeAfterFunc(timeAfter func(time.Duration) <-chan time.Time) {
 	c.timeAfter = timeAfter
 }
 
-// WithTimeFunc replaces internal clock.
+// WithTimeFunc replaces the internal clock.
 func (c *Cron) WithTimeFunc(timeNow func() time.Time) {
 	c.cron.WithTimeFunc(timeNow)
 }
 
 // Start starts the cron.
-// The cron scheduling can only run 1 process at a time.
-// Calling Start multiple times does not run the multiple crons.
-// If the next scheduling is after 10 minutes or more,
-// the internal timer calibrates the time after 95% of the times.
-// For examples, now a job is scheduled after 10 minutes,
-// the con calibrates timer to fire the job after 9min30sec.
-// It blocks the process. Run in a new goroutine if blocking is
-// not necessary like below.
+// Only one scheduling loop can run at a time.
+// Calling Start multiple times does not start multiple loops.
+// If the next scheduled time is 10 minutes or more away,
+// the internal timer is recalibrated after 95% of the wait time has elapsed.
+// For example, if a job is scheduled 10 minutes from now,
+// the cron recalibrates the timer after 9 minutes 30 seconds.
+// Start blocks until [Cron.Stop] is called. Run it in a new goroutine
+// if blocking is not desired, as shown below.
 //
 //	cron, _ := cron.NewCron(.....)
 //	go cron.Start()
@@ -132,8 +132,8 @@ func (c *Cron) Start() {
 	}
 }
 
-// Stop stops new scheduling of jobs.
-// Stopping cron does not stop the already running jobs.
+// Stop stops scheduling new jobs.
+// It does not stop jobs that are already running.
 func (c *Cron) Stop() {
 	if c.started.Load() {
 		c.stop <- struct{}{}
@@ -171,7 +171,7 @@ func (r *runner) Run() {
 	go func() { // Run the job.
 		r.onEvent(EventJobStarted)
 		defer func() {
-			<-r.queue // Remove lock.
+			<-r.queue // Release the slot.
 		}()
 		defer func() {
 			if rec := recover(); rec != nil {

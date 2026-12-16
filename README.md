@@ -45,8 +45,8 @@ if err != nil {
     log.Fatal(err)
 }
 
-go c.Start() // Start blocks. Run it in a goroutine if needed.
-defer c.Stop() // Stops new scheduling. Running jobs are not interrupted.
+go c.Start()   // Start blocks, so run it in a goroutine if needed.
+defer c.Stop() // Stops scheduling new jobs. Running jobs are not interrupted.
 ```
 
 Main options of `cron.Config`:
@@ -56,7 +56,7 @@ Main options of `cron.Config`:
 | `Crontab`        | Cron expression                                                 | (required)         |
 | `JobFunc`        | Job to run                                                      | (required)         |
 | `MaxConcurrency` | Max number of jobs running at once. Excess runs are declined.   | `1`                |
-| `MaxRetry`       | Retries when `JobFunc` returns an error                         | `0` (no retry)     |
+| `MaxRetry`       | Max number of retries when `JobFunc` returns an error           | `0` (no retry)     |
 | `WithContext`    | Provides the `context.Context` for each run                     | `context.Background` |
 | `EventHook`      | Receives job events (run, declined, failed, panicked, ...)      | none               |
 
@@ -70,7 +70,7 @@ ct, err := cron.Parse("0 0 0 */5 * *") // Every 5 days at 00:00:00.
 if err != nil {
     log.Fatal(err)
 }
-ct.Next()                                   // Next time from now.
+ct.Next()                                                  // Next time from now.
 ct.NextAfter(time.Date(2026, 7, 31, 0, 0, 0, 0, time.UTC)) // 2026-08-01 00:00:00 UTC
 ```
 
@@ -99,7 +99,7 @@ TZ=UTC * * * * * *
 | Day of week  |   Yes    | 0-6 or SUN-SAT  |  `*` `/` `,` `-`   |
 
 > [!IMPORTANT]
-> "Day of month" and "Day of week" are evaluated with **AND** (standard cron uses OR).
+> "Day of month" and "Day of week" are combined with **AND** (standard cron uses OR).
 
 ### Aliases
 
@@ -116,8 +116,8 @@ Aliases can be combined with a timezone, e.g. `TZ=Asia/Tokyo @daily`.
 
 ### `@every <duration>`
 
-Takes a [time.ParseDuration](https://pkg.go.dev/time#ParseDuration) value, greater than `0s` and less than `24h`.
-It is converted to a cron expression.
+Takes a duration in the [time.ParseDuration](https://pkg.go.dev/time#ParseDuration) format
+that is greater than `0s` and less than `24h`. It is converted to an equivalent cron expression.
 
 | Duration  | Resolved cron        |
 | :-------- | :------------------- |

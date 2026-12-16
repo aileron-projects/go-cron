@@ -37,7 +37,7 @@ func ExampleCron() {
 }
 
 func ExampleCrontab_everySeconds() {
-	ct, err := cron.Parse("* * * * * *") // Every seconds.
+	ct, err := cron.Parse("* * * * * *") // Every second.
 	if err != nil {
 		panic(err)
 	}
@@ -60,7 +60,7 @@ func ExampleCrontab_everySeconds() {
 }
 
 func ExampleCrontab() {
-	ct, err := cron.Parse("59 59 23 31 * *") // Schedule at 31st at 23:59:59
+	ct, err := cron.Parse("59 59 23 31 * *") // At 23:59:59 on the 31st of each month.
 	if err != nil {
 		panic(err)
 	}
@@ -88,7 +88,7 @@ func ExampleCrontab() {
 }
 
 func ExampleCrontab_NextAfter() {
-	ct, err := cron.Parse("0 0 0 */5 * *") // Schedule every 5 days.
+	ct, err := cron.Parse("0 0 0 */5 * *") // Every 5 days at 00:00:00.
 	if err != nil {
 		panic(err)
 	}

@@ -24,9 +24,9 @@ func main() {
 			count++
 			log.Println("Count:", count)
 			switch {
-			case count%10 == 0: // Panic once in a 10 seconds.
+			case count%10 == 0: // Panic on every 10th run.
 				panic("panic in job")
-			case count%5 == 0: // Error once in a 5 seconds.
+			case count%5 == 0: // Return an error on every 5th run.
 				return errors.New("error from job")
 			}
 			return nil
