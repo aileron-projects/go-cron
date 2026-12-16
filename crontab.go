@@ -94,14 +94,14 @@ func (c *Crontab) NextAfter(t time.Time) time.Time {
 		s := nextTime(c.second, sec, 59) // Find the next scheduled second.
 
 		m := min
-		if min == -1 || !(s > sec) || c.minute&(1<<min) == 0 {
+		if min == -1 || s <= sec || c.minute&(1<<min) == 0 {
 			m = nextTime(c.minute, min, 59)
 		}
 
 		h := hour
-		if hour == -1 || !(m > min || (m == min && s > sec)) || c.hour&(1<<hour) == 0 {
+		if hour == -1 || m < min || (m == min && s <= sec) || c.hour&(1<<hour) == 0 {
 			h = nextTime(c.hour, hour, 23)
-			if !(h > hour) {
+			if h <= hour {
 				now = now.Add(24 * time.Hour)
 				hour, min, sec = -1, -1, -1
 				continue
@@ -202,14 +202,14 @@ func Parse(crontab string) (*Crontab, error) {
 	crontab = strings.Trim(crontab, " \n\r\t\f,")
 	fields := strings.Fields(replaceAlias(crontab))
 	if len(fields) == 0 {
-		return nil, &ParseError{What: "cron expression", Value: "`" + crontab + "`"}
+		return nil, &ParseError{What: "cron expression", Value: crontab}
 	}
 
 	loc := time.Local // Default location.
 	if location, found := strings.CutPrefix(fields[0], "TZ="); found {
 		parsedLoc, err := time.LoadLocation(location)
 		if err != nil {
-			return nil, &ParseError{Inner: err, What: "timezone", Value: "`" + location + "`"}
+			return nil, &ParseError{Inner: err, What: "timezone", Value: location}
 		}
 		loc = parsedLoc
 		fields = fields[1:]
@@ -225,7 +225,7 @@ func Parse(crontab string) (*Crontab, error) {
 	case 6:
 		// Valid number of fields.
 	default:
-		return nil, &ParseError{What: "number of fields", Value: "`" + crontab + "`"}
+		return nil, &ParseError{What: "number of fields", Value: crontab}
 	}
 	var err error
 	if c.second, err = parseValue(fields[0], 0, 59); err != nil {
@@ -247,7 +247,7 @@ func Parse(crontab string) (*Crontab, error) {
 		return nil, &ParseError{Inner: err, What: "day of week", Value: fields[5]}
 	}
 	if !c.schedulableIn10years() {
-		return nil, &ParseError{What: "schedule (unschedulable)", Value: "`" + crontab + "`"}
+		return nil, &ParseError{What: "schedule (unschedulable)", Value: crontab}
 	}
 	return c, nil
 }

@@ -15,7 +15,7 @@ const (
 	EventJobDeclined Event = "JobDeclined" // EventJobDeclined is triggered when a job is declined because the max concurrency limit has been reached.
 	EventJobStarted  Event = "JobStarted"  // EventJobStarted is triggered just before [Config.JobFunc] is called.
 	EventJobExited   Event = "JobExited"   // EventJobExited is triggered just after [Config.JobFunc] returns.
-	EventJobFailed   Event = "JobFailed"   // EventJobFailed is triggered when [Config.JobFunc] returns an error. It is triggered before [EventJobExited].
+	EventJobFailed   Event = "JobFailed"   // EventJobFailed is triggered each time [Config.JobFunc] returns an error, including retries. It is triggered before [EventJobExited].
 	EventJobPanicked Event = "JobPanicked" // EventJobPanicked is triggered when [Config.JobFunc] panics. It is triggered before [EventJobExited].
 )
 
@@ -158,7 +158,7 @@ func (r *runner) onEvent(e Event, a ...any) {
 }
 
 func (r *runner) Run() {
-	r.onEvent(EventJobStarted)
+	r.onEvent(EventJobRun)
 
 	select {
 	case r.queue <- struct{}{}:
@@ -185,10 +185,10 @@ func (r *runner) Run() {
 		}
 		for range r.maxRetry + 1 {
 			err := r.jobFunc(ctx)
-			if err != nil {
-				r.onEvent(EventJobFailed, err)
+			if err == nil {
 				return
 			}
+			r.onEvent(EventJobFailed, err)
 		}
 	}()
 }

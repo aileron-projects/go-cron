@@ -73,20 +73,27 @@ func TestCron(t *testing.T) {
 				return nil
 			},
 		})
+		var mu sync.Mutex
 		now := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 		cron.WithTimeFunc(func() time.Time {
+			mu.Lock()
+			defer mu.Unlock()
 			v := now
 			now = now.Add(9*time.Minute + 59*time.Second)
 			return v
 		})
 		durations := []time.Duration{}
 		cron.WithTimeAfterFunc(func(d time.Duration) <-chan time.Time {
+			mu.Lock()
+			defer mu.Unlock()
 			durations = append(durations, d)
 			return time.After(time.Second)
 		})
 		go cron.Start()
 		wg.Wait()
 		cron.Stop()
+		mu.Lock()
+		defer mu.Unlock()
 		tester.AssertEqual(t, 1, count.Load())
 		tester.AssertEqual(t, 9*time.Minute+30*time.Second, durations[0])
 		tester.AssertEqual(t, time.Second, durations[1])
@@ -209,20 +216,125 @@ func TestRunner(t *testing.T) {
 		tester.AssertEqualErr(t, io.EOF, err)
 	})
 	t.Run("run with context", func(t *testing.T) {
+		type ctxKey struct{}
 		var wg sync.WaitGroup
+		wg.Add(1)
+		var val any
 		r := &runner{
 			queue: make(chan struct{}, 1),
 			jobFunc: func(ctx context.Context) error {
 				defer wg.Done()
-				val := ctx.Value("foo")
-				tester.AssertEqual(t, any("bar"), val)
+				val = ctx.Value(ctxKey{})
 				return nil
 			},
 			withContext: func() context.Context {
-				return context.WithValue(context.Background(), "foo", "bar")
+				return context.WithValue(context.Background(), ctxKey{}, "bar")
 			},
 		}
 		r.Run()
 		wg.Wait()
+		tester.AssertEqual(t, any("bar"), val)
+	})
+	t.Run("retry until success", func(t *testing.T) {
+		var wg sync.WaitGroup
+		var calls, failed atomic.Int32
+		r := &runner{
+			queue:    make(chan struct{}, 1),
+			maxRetry: 3,
+			jobFunc: func(_ context.Context) error {
+				if calls.Add(1) < 3 {
+					return io.EOF // Fail twice, then succeed.
+				}
+				return nil
+			},
+			eventFunc: func(e Event, a ...any) {
+				switch e {
+				case EventJobAccepted:
+					wg.Add(1)
+				case EventJobFailed:
+					failed.Add(1)
+				case EventJobExited:
+					wg.Done()
+				}
+			},
+		}
+		r.Run()
+		wg.Wait()
+		tester.AssertEqual(t, 3, calls.Load())
+		tester.AssertEqual(t, 2, failed.Load())
+	})
+	t.Run("retry exhausted", func(t *testing.T) {
+		var wg sync.WaitGroup
+		var calls, failed atomic.Int32
+		r := &runner{
+			queue:    make(chan struct{}, 1),
+			maxRetry: 3,
+			jobFunc: func(_ context.Context) error {
+				calls.Add(1)
+				return io.EOF // Always fail.
+			},
+			eventFunc: func(e Event, a ...any) {
+				switch e {
+				case EventJobAccepted:
+					wg.Add(1)
+				case EventJobFailed:
+					failed.Add(1)
+				case EventJobExited:
+					wg.Done()
+				}
+			},
+		}
+		r.Run()
+		wg.Wait()
+		tester.AssertEqual(t, 4, calls.Load())
+		tester.AssertEqual(t, 4, failed.Load())
+	})
+	t.Run("no retry on success", func(t *testing.T) {
+		var wg sync.WaitGroup
+		var calls atomic.Int32
+		r := &runner{
+			queue:    make(chan struct{}, 1),
+			maxRetry: 3,
+			jobFunc: func(_ context.Context) error {
+				calls.Add(1)
+				return nil
+			},
+			eventFunc: func(e Event, a ...any) {
+				switch e {
+				case EventJobAccepted:
+					wg.Add(1)
+				case EventJobExited:
+					wg.Done()
+				}
+			},
+		}
+		r.Run()
+		wg.Wait()
+		tester.AssertEqual(t, 1, calls.Load())
+	})
+	t.Run("event order", func(t *testing.T) {
+		var wg sync.WaitGroup
+		var mu sync.Mutex
+		var events []Event
+		r := &runner{
+			queue:   make(chan struct{}, 1),
+			jobFunc: func(_ context.Context) error { return nil },
+			eventFunc: func(e Event, a ...any) {
+				mu.Lock()
+				defer mu.Unlock()
+				events = append(events, e)
+				switch e {
+				case EventJobAccepted:
+					wg.Add(1)
+				case EventJobExited:
+					wg.Done()
+				}
+			},
+		}
+		r.Run()
+		wg.Wait()
+		mu.Lock()
+		defer mu.Unlock()
+		tester.AssertDeepEqual(t, []Event{EventJobRun, EventJobAccepted, EventJobStarted, EventJobExited}, events)
 	})
 }

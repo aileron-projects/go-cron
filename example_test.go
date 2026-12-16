@@ -3,12 +3,14 @@ package cron_test
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/aileron-projects/go-cron"
 )
 
 func ExampleCron() {
+	var mu sync.Mutex
 	now := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	count := 0
 	stop := make(chan struct{})
@@ -16,8 +18,12 @@ func ExampleCron() {
 	job, _ := cron.NewCron(&cron.Config{
 		Crontab: "* * * * * *",
 		JobFunc: func(ctx context.Context) error {
+			mu.Lock()
+			defer mu.Unlock()
 			if count++; count > 3 {
-				stop <- struct{}{}
+				if count == 4 {
+					close(stop)
+				}
 				return nil
 			}
 			now = now.Add(time.Second)
@@ -26,7 +32,11 @@ func ExampleCron() {
 		},
 	})
 
-	job.WithTimeFunc(func() time.Time { return now })
+	job.WithTimeFunc(func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return now
+	})
 	go job.Start()
 	<-stop
 
