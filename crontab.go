@@ -235,12 +235,17 @@ func firstFrom(targets uint64, from int, last int) int {
 //   - https://crontab.cronhub.io/
 func Parse(crontab string) (*Crontab, error) {
 	crontab = strings.Trim(crontab, " \n\r\t\f,")
-	fields := strings.Fields(replaceAlias(crontab))
+	fields := strings.Fields(crontab)
 	if len(fields) == 0 {
 		return nil, &ParseError{What: "cron expression", Value: crontab}
 	}
 
+	// Parse the timezone before replacing aliases,
+	// because replaceAlias uppercases the expression and
+	// timezone names are case-sensitive (e.g. "Asia/Tokyo").
 	loc := time.Local // Default location.
+	// CRON_TZ is an alias of TZ.
+	fields[0] = strings.Replace(fields[0], "CRON_TZ=", "TZ=", 1)
 	if location, found := strings.CutPrefix(fields[0], "TZ="); found {
 		parsedLoc, err := time.LoadLocation(location)
 		if err != nil {
@@ -249,6 +254,7 @@ func Parse(crontab string) (*Crontab, error) {
 		loc = parsedLoc
 		fields = fields[1:]
 	}
+	fields = strings.Fields(replaceAlias(strings.Join(fields, " ")))
 
 	c := &Crontab{
 		timeNow: func() time.Time { return time.Now().In(loc) },
@@ -288,11 +294,12 @@ func Parse(crontab string) (*Crontab, error) {
 }
 
 // replaceAlias replaces aliases with their equivalent cron expressions.
+// exp must not contain the timezone field (e.g. "TZ=Asia/Tokyo"),
+// because the returned expression may be uppercased.
 func replaceAlias(exp string) string {
 	if strings.Count(exp, "@") > 1 {
 		return exp // Invalid expression. Return as-is.
 	}
-	exp = strings.ReplaceAll(exp, "CRON_TZ=", "TZ=")
 	val := strings.ToUpper(exp)
 	if before, after, found := strings.Cut(val, "@EVERY"); found {
 		d, err := time.ParseDuration(strings.TrimSpace(strings.ToLower(after)))
