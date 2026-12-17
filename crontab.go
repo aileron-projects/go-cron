@@ -210,24 +210,8 @@ func firstFrom(targets uint64, from int, last int) int {
 //	@friday    | 0 0 * * 5   | TZ=UTC @friday        |
 //	@saturday  | 0 0 * * 6   | TZ=UTC @saturday      |
 //
-// In addition, the "@every <duration>" expression can be used.
-// The duration must be in the format accepted by [time.ParseDuration].
-//
-// Examples of the "@every" expression:
-//
-//	Duration  | Resolved Cron        | Notes                 |
-//	--------- | -------------------- | --------------------- |
-//	-1s       | ERROR                | Duration must be >0s  |
-//	0s        | ERROR                | Duration must be >0s  |
-//	1s        | */1 * * * * *        |                       |
-//	1m        | 0 */1 * * * *        |                       |
-//	1h        | 0 0 */1 * * *        |                       |
-//	61s       | */1 */1 * * * *      |                       |
-//	15m30s    | */30 */15 * * * *    |                       |
-//	65m30s    | */30 */5 */1 * * *   |                       |
-//	1h30m     | 0 */30 */1 * * *     |                       |
-//	23h59m59s | */59 */59 */23 * * * |                       |
-//	24h       | ERROR                | Duration must be <24h |
+// Aliases are case-insensitive and must be the whole expression except the timezone.
+// For example, "@daily 5" is invalid.
 //
 // References:
 //   - https://en.wikipedia.org/wiki/Cron
@@ -240,9 +224,6 @@ func Parse(crontab string) (*Crontab, error) {
 		return nil, &ParseError{What: "cron expression", Value: crontab}
 	}
 
-	// Parse the timezone before replacing aliases,
-	// because replaceAlias uppercases the expression and
-	// timezone names are case-sensitive (e.g. "Asia/Tokyo").
 	loc := time.Local // Default location.
 	// CRON_TZ is an alias of TZ.
 	fields[0] = strings.Replace(fields[0], "CRON_TZ=", "TZ=", 1)
@@ -254,7 +235,11 @@ func Parse(crontab string) (*Crontab, error) {
 		loc = parsedLoc
 		fields = fields[1:]
 	}
-	fields = strings.Fields(replaceAlias(strings.Join(fields, " ")))
+	if len(fields) == 1 { // An alias must be the whole expression except the timezone.
+		if exp, found := aliases[strings.ToLower(fields[0])]; found {
+			fields = strings.Fields(exp)
+		}
+	}
 
 	c := &Crontab{
 		timeNow: func() time.Time { return time.Now().In(loc) },
@@ -293,56 +278,20 @@ func Parse(crontab string) (*Crontab, error) {
 	return c, nil
 }
 
-// replaceAlias replaces aliases with their equivalent cron expressions.
-// exp must not contain the timezone field (e.g. "TZ=Asia/Tokyo"),
-// because the returned expression may be uppercased.
-func replaceAlias(exp string) string {
-	if strings.Count(exp, "@") > 1 {
-		return exp // Invalid expression. Return as-is.
-	}
-	val := strings.ToUpper(exp)
-	if before, after, found := strings.Cut(val, "@EVERY"); found {
-		d, err := time.ParseDuration(strings.TrimSpace(strings.ToLower(after)))
-		if err != nil || d <= 0 || d >= 24*time.Hour {
-			return exp // Invalid expression. Return as-is.
-		}
-		s, m, h := "*", "*", "*"
-		if hours := int64(d / time.Hour); hours > 0 {
-			d -= time.Duration(hours) * time.Hour
-			h = "*/" + strconv.FormatInt(hours, 10)
-			m = "0"
-			s = "0"
-		}
-		if minutes := int64(d / time.Minute); minutes > 0 {
-			d -= time.Duration(minutes) * time.Minute
-			m = "*/" + strconv.FormatInt(minutes, 10)
-			s = "0"
-		}
-		if seconds := int64(d / time.Second); seconds > 0 {
-			s = "*/" + strconv.FormatInt(seconds, 10)
-		}
-		return before + fmt.Sprintf("%s %s %s * * *", s, m, h)
-	}
-	repl := map[string]string{
-		"@MONTHLY":   "0 0 1 * *",
-		"@WEEKLY":    "0 0 * * 0",
-		"@DAILY":     "0 0 * * *",
-		"@HOURLY":    "0 * * * *",
-		"@SUNDAY":    "0 0 * * 0",
-		"@MONDAY":    "0 0 * * 1",
-		"@TUESDAY":   "0 0 * * 2",
-		"@WEDNESDAY": "0 0 * * 3",
-		"@THURSDAY":  "0 0 * * 4",
-		"@FRIDAY":    "0 0 * * 5",
-		"@SATURDAY":  "0 0 * * 6",
-	}
-	for k, v := range repl {
-		if strings.Contains(val, k) {
-			val = strings.ReplaceAll(val, k, v)
-			return val
-		}
-	}
-	return exp
+// aliases are the aliases of cron expressions.
+// The keys must be lowercase.
+var aliases = map[string]string{
+	"@monthly":   "0 0 1 * *",
+	"@weekly":    "0 0 * * 0",
+	"@daily":     "0 0 * * *",
+	"@hourly":    "0 * * * *",
+	"@sunday":    "0 0 * * 0",
+	"@monday":    "0 0 * * 1",
+	"@tuesday":   "0 0 * * 2",
+	"@wednesday": "0 0 * * 3",
+	"@thursday":  "0 0 * * 4",
+	"@friday":    "0 0 * * 5",
+	"@saturday":  "0 0 * * 6",
 }
 
 // normalizeMonth returns the normalized month expression

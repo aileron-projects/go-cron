@@ -142,9 +142,7 @@ func TestCrontab_NextAfter_DST(t *testing.T) {
 
 	load := func(name string) *time.Location {
 		loc, err := time.LoadLocation(name)
-		if err != nil {
-			t.Fatal(err)
-		}
+		tester.AssertEqual(t, nil, err)
 		return loc
 	}
 	ny := load("America/New_York")        // 2026-03-08 02:00 EST -> 03:00 EDT, 2026-11-01 02:00 EDT -> 01:00 EST.
@@ -181,9 +179,9 @@ func TestCrontab_NextAfter_DST(t *testing.T) {
 			ct, err := Parse(tc.cron)
 			tester.AssertEqual(t, nil, err)
 			got := ct.NextAfter(tc.t)
-			if !got.Equal(tc.want) {
-				t.Errorf("NextAfter(%s) = %s, want %s", tc.t, got, tc.want)
-			}
+			// Compare as strings to check the UTC offset (e.g. EDT or EST) and
+			// to show readable times on failure.
+			tester.AssertEqual(t, tc.want.Format(time.RFC3339), got.Format(time.RFC3339))
 		})
 	}
 }
@@ -225,8 +223,8 @@ func TestCrontab_NextAfter_DSTYear(t *testing.T) {
 			count := 0
 			for cur := ct.NextAfter(start); !cur.After(end); count++ {
 				next := ct.NextAfter(cur)
-				if !next.After(cur) {
-					t.Fatalf("NextAfter(%s) = %s, not after the given time", cur, next)
+				if !tester.AssertEqual(t, true, next.After(cur)) {
+					return // Avoid an infinite loop.
 				}
 				cur = next
 			}
@@ -426,7 +424,7 @@ func TestParse(t *testing.T) {
 }
 
 // TestParse_Timezone checks that the timezone name is kept as-is,
-// including when it is combined with an alias or "@every".
+// including when it is combined with an alias.
 // Timezone names are case-sensitive on Linux, e.g. "ASIA/TOKYO" is an unknown timezone.
 // The location name is checked because "ASIA/TOKYO" can be loaded
 // on case-insensitive file systems such as macOS.
@@ -441,10 +439,8 @@ func TestParse_Timezone(t *testing.T) {
 		"plain":            {"TZ=Asia/Tokyo 0 0 * * *", "0 0 * * *", "Asia/Tokyo"},
 		"alias":            {"TZ=Asia/Tokyo @daily", "0 0 * * *", "Asia/Tokyo"},
 		"alias upper":      {"TZ=America/New_York @MONDAY", "0 0 * * 1", "America/New_York"},
-		"every":            {"TZ=America/New_York @every 1h30m", "0 */30 */1 * * *", "America/New_York"},
 		"cron_tz":          {"CRON_TZ=Europe/London 0 0 * * *", "0 0 * * *", "Europe/London"},
 		"cron_tz alias":    {"CRON_TZ=Europe/London @hourly", "0 * * * *", "Europe/London"},
-		"cron_tz every":    {"CRON_TZ=UTC @every 61s", "*/1 */1 * * * *", "UTC"},
 		"lowercase months": {"TZ=Asia/Tokyo 0 0 1 jan,jul mon-fri", "0 0 1 JAN,JUL MON-FRI", "Asia/Tokyo"},
 	}
 	for name, tc := range testCases {
@@ -465,55 +461,51 @@ func TestParse_Timezone(t *testing.T) {
 	}
 }
 
-func TestReplaceAlias(t *testing.T) {
+func TestParse_Alias(t *testing.T) {
 	t.Parallel()
-
-	// The timezone field is removed by Parse before replaceAlias is called.
-	// See TestParse_Timezone for aliases combined with a timezone.
 
 	testCases := map[string]struct {
 		exp  string
-		want string
+		want string // Equivalent expression. Empty for an error.
+		err  error
 	}{
-		"case01": {"@monthly", "0 0 1 * *"},
-		"case02": {"@MONTHLY", "0 0 1 * *"},
-		"case03": {"@weekly", "0 0 * * 0"},
-		"case04": {"@WEEKLY", "0 0 * * 0"},
-		"case05": {"@daily", "0 0 * * *"},
-		"case06": {"@DAILY", "0 0 * * *"},
-		"case07": {"@hourly", "0 * * * *"},
-		"case08": {"@HOURLY", "0 * * * *"},
-		"case09": {"@sunday", "0 0 * * 0"},
-		"case10": {"@monday", "0 0 * * 1"},
-		"case11": {"@tuesday", "0 0 * * 2"},
-		"case12": {"@wednesday", "0 0 * * 3"},
-		"case13": {"@thursday", "0 0 * * 4"},
-		"case14": {"@friday", "0 0 * * 5"},
-		"case15": {"@saturday", "0 0 * * 6"},
-		"case16": {"@@", "@@"},
-		"case17": {"@foo", "@foo"},
-		"case18": {"FOO", "FOO"},
-		"case19": {"X", "X"},
-		"case20": {"@every", "@every"},
-		"case21": {"@every -1s", "@every -1s"},
-		"case22": {"@every 0s", "@every 0s"},
-		"case23": {"@every 24h", "@every 24h"},
-		"case24": {"@every 23h", "0 0 */23 * * *"},
-		"case25": {"@every 60m", "0 0 */1 * * *"},
-		"case26": {"@every 59m", "0 */59 * * * *"},
-		"case27": {"@every 60s", "0 */1 * * * *"},
-		"case28": {"@every 59s", "*/59 * * * * *"},
-		"case29": {"@every 30s", "*/30 * * * * *"},
-		"case30": {"@every 1s", "*/1 * * * * *"},
-		"case31": {"@every 23h59m59s", "*/59 */59 */23 * * *"},
-		"case32": {"@every 61m1s", "*/1 */1 */1 * * *"},
-		"case33": {"@every 61m61s", "*/1 */2 */1 * * *"},
-		"case34": {"@every 61s", "*/1 */1 * * * *"},
+		"monthly":         {"@monthly", "0 0 1 * *", nil},
+		"weekly":          {"@weekly", "0 0 * * 0", nil},
+		"daily":           {"@daily", "0 0 * * *", nil},
+		"hourly":          {"@hourly", "0 * * * *", nil},
+		"sunday":          {"@sunday", "0 0 * * 0", nil},
+		"monday":          {"@monday", "0 0 * * 1", nil},
+		"tuesday":         {"@tuesday", "0 0 * * 2", nil},
+		"wednesday":       {"@wednesday", "0 0 * * 3", nil},
+		"thursday":        {"@thursday", "0 0 * * 4", nil},
+		"friday":          {"@friday", "0 0 * * 5", nil},
+		"saturday":        {"@saturday", "0 0 * * 6", nil},
+		"uppercase":       {"@DAILY", "0 0 * * *", nil},
+		"mixed case":      {"@Daily", "0 0 * * *", nil},
+		"with timezone":   {"TZ=UTC @daily", "0 0 * * *", nil},
+		"unknown alias":   {"@foo", "", &ParseError{What: "number of fields"}},
+		"double at":       {"@@", "", &ParseError{What: "number of fields"}},
+		"with a field":    {"@daily 5", "", &ParseError{What: "number of fields"}}, // An alias must be the whole expression.
+		"after a field":   {"0 @daily", "", &ParseError{What: "number of fields"}},
+		"in a field":      {"0 0 * * @monday", "", &ParseError{What: "day of week"}},
+		"two aliases":     {"@daily @hourly", "", &ParseError{What: "number of fields"}},
+		"without at mark": {"daily", "", &ParseError{What: "number of fields"}},
 	}
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
-			got := replaceAlias(tc.exp)
-			tester.AssertEqual(t, tc.want, got)
+			ct, err := Parse(tc.exp)
+			tester.AssertEqualErr(t, tc.err, err)
+			if tc.err != nil {
+				return
+			}
+			want, err := Parse(tc.want)
+			tester.AssertEqual(t, nil, err)
+			tester.AssertEqual(t, want.second, ct.second)
+			tester.AssertEqual(t, want.minute, ct.minute)
+			tester.AssertEqual(t, want.hour, ct.hour)
+			tester.AssertEqual(t, want.day, ct.day)
+			tester.AssertEqual(t, want.month, ct.month)
+			tester.AssertEqual(t, want.week, ct.week)
 		})
 	}
 }

@@ -17,7 +17,7 @@
 ## Features
 
 - Cron expression parser with optional seconds and timezone
-- Aliases (`@daily`, `@monday`, ...) and `@every <duration>`
+- Aliases (`@daily`, `@monday`, ...)
 - Job scheduler with concurrency limit, retry, and event hooks
 - Panic-safe job execution
 
@@ -128,19 +128,8 @@ In timezones with daylight saving time (DST), the following rules apply:
 | `@hourly`                 | `0 * * * *`                 |
 | `@sunday` ... `@saturday` | `0 0 * * 0` ... `0 0 * * 6` |
 
-Aliases can be combined with a timezone, e.g. `TZ=Asia/Tokyo @daily`.
-
-### `@every <duration>`
-
-Takes a duration in the [time.ParseDuration](https://pkg.go.dev/time#ParseDuration) format
-that is greater than `0s` and less than `24h`. It is converted to an equivalent cron expression.
-
-| Duration    | Resolved cron       |
-| :---------- | :------------------ |
-| `1s`        | `*/1 * * * * *`     |
-| `15m30s`    | `*/30 */15 * * * *` |
-| `1h30m`     | `0 */30 */1 * * *`  |
-| `0s`, `24h` | error               |
+Aliases are case-insensitive and can be combined with a timezone, e.g. `TZ=Asia/Tokyo @daily`.
+An alias must be the whole expression except the timezone, so `@daily 5` is invalid.
 
 ## Docs & Examples
 
