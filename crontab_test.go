@@ -3,6 +3,7 @@ package cron
 import (
 	"testing"
 	"time"
+	_ "time/tzdata" // Embed the timezone database so that DST tests run anywhere.
 
 	"github.com/aileron-projects/go-tester"
 )
@@ -132,6 +133,104 @@ func TestCrontab_NextAfter(t *testing.T) {
 			got := ct.NextAfter(tc.t)
 			tester.AssertEqual(t, 0, tc.want.Compare(got))
 			t.Log(tc.want, got)
+		})
+	}
+}
+
+func TestCrontab_NextAfter_DST(t *testing.T) {
+	t.Parallel()
+
+	load := func(name string) *time.Location {
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loc
+	}
+	ny := load("America/New_York")        // 2026-03-08 02:00 EST -> 03:00 EDT, 2026-11-01 02:00 EDT -> 01:00 EST.
+	scl := load("America/Santiago")       // 2026-09-06 00:00 -04 -> 01:00 -03, 2026-04-05 00:00 -03 -> 2026-04-04 23:00 -04.
+	lhi := load("Australia/Lord_Howe")    // 2026-10-04 02:00 +1030 -> 02:30 +11 (30 minutes shift).
+	est := time.FixedZone("EST", -5*3600) // To specify the second 01:00-02:00 in New York.
+
+	testCases := map[string]struct {
+		cron string
+		t    time.Time
+		want time.Time
+	}{
+		// DST ends in New York. 01:00-02:00 occurs twice.
+		"end: next day of 25h day":       {"0 0 0 * * *", time.Date(2026, 11, 1, 0, 30, 0, 0, ny), time.Date(2026, 11, 2, 0, 0, 0, 0, ny)},
+		"end: first occurrence":          {"0 45 1 * * *", time.Date(2026, 11, 1, 1, 0, 0, 0, ny), time.Date(2026, 11, 1, 1, 45, 0, 0, ny)}, // 01:45 EDT.
+		"end: second occurrence skipped": {"0 45 1 * * *", time.Date(2026, 11, 1, 1, 30, 0, 0, est).In(ny), time.Date(2026, 11, 2, 1, 45, 0, 0, ny)},
+		"end: every second in second":    {"* * * * * *", time.Date(2026, 11, 1, 1, 30, 0, 0, est).In(ny), time.Date(2026, 11, 1, 2, 0, 0, 0, ny)},
+		"end: every second at boundary":  {"* * * * * *", time.Date(2026, 11, 1, 1, 59, 59, 0, ny), time.Date(2026, 11, 1, 2, 0, 0, 0, ny)}, // 01:59:59 EDT > 02:00:00 EST.
+		// DST starts in New York. 02:00-03:00 does not exist.
+		"start: skipped":             {"0 30 2 * * *", time.Date(2026, 3, 8, 1, 0, 0, 0, ny), time.Date(2026, 3, 9, 2, 30, 0, 0, ny)},
+		"start: other times":         {"0 0,30 2,3 * * *", time.Date(2026, 3, 8, 1, 0, 0, 0, ny), time.Date(2026, 3, 8, 3, 0, 0, 0, ny)},
+		"start: hourly":              {"0 0 * * * *", time.Date(2026, 3, 8, 1, 30, 0, 0, ny), time.Date(2026, 3, 8, 3, 0, 0, 0, ny)},
+		"start: next day of 23h day": {"0 0 0 * * *", time.Date(2026, 3, 8, 0, 30, 0, 0, ny), time.Date(2026, 3, 9, 0, 0, 0, 0, ny)},
+		// DST starts at midnight in Santiago. 00:00 does not exist on 2026-09-06.
+		"midnight: skipped":      {"0 0 0 * * *", time.Date(2026, 9, 5, 12, 0, 0, 0, scl), time.Date(2026, 9, 7, 0, 0, 0, 0, scl)},
+		"midnight: other times":  {"0 0 0,1 * * *", time.Date(2026, 9, 5, 12, 0, 0, 0, scl), time.Date(2026, 9, 6, 1, 0, 0, 0, scl)},
+		"midnight: skip a month": {"0 0 1 6 9 *", time.Date(2026, 8, 15, 0, 0, 0, 0, scl), time.Date(2026, 9, 6, 1, 0, 0, 0, scl)},
+		// DST shifts 30 minutes in Lord Howe.
+		"30min: skipped":     {"0 15 2 * * *", time.Date(2026, 10, 4, 1, 0, 0, 0, lhi), time.Date(2026, 10, 5, 2, 15, 0, 0, lhi)},
+		"30min: other times": {"0 15,45 2 * * *", time.Date(2026, 10, 4, 1, 0, 0, 0, lhi), time.Date(2026, 10, 4, 2, 45, 0, 0, lhi)},
+	}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			ct, err := Parse(tc.cron)
+			tester.AssertEqual(t, nil, err)
+			got := ct.NextAfter(tc.t)
+			if !got.Equal(tc.want) {
+				t.Errorf("NextAfter(%s) = %s, want %s", tc.t, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestCrontab_NextAfter_DSTYear calls NextAfter repeatedly over a year
+// in locations with DST and checks the number of scheduled times.
+// It also checks that the scheduled times are strictly increasing,
+// which prevents [Cron.Start] from running jobs in a busy loop.
+func TestCrontab_NextAfter_DSTYear(t *testing.T) {
+	t.Parallel()
+
+	testCases := []struct {
+		loc  string
+		cron string
+		want int
+	}{
+		// A daily job runs once a day, even on the day DST ends.
+		// It does not run on the day DST starts if the time does not exist.
+		{"America/New_York", "0 30 2 * * *", 364},
+		{"America/New_York", "0 30 1 * * *", 365},
+		{"America/Santiago", "0 0 0 * * *", 364},
+		{"America/Santiago", "0 30 23 * * *", 365},
+		{"Australia/Lord_Howe", "0 45 1 * * *", 365},
+		{"Australia/Lord_Howe", "0 15 2 * * *", 364},
+		// An hourly job runs once for each existing wall clock hour.
+		// The day DST starts has 23 hours, and the repeated hour runs once.
+		{"America/New_York", "0 0 * * * *", 365*24 - 1},
+		{"UTC", "0 0 * * * *", 365 * 24},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.loc+" "+tc.cron, func(t *testing.T) {
+			loc, err := time.LoadLocation(tc.loc)
+			tester.AssertEqual(t, nil, err)
+			ct, err := Parse("TZ=" + tc.loc + " " + tc.cron)
+			tester.AssertEqual(t, nil, err)
+
+			start := time.Date(2026, 1, 1, 0, 0, 0, 0, loc).Add(-time.Second)
+			end := time.Date(2027, 1, 1, 0, 0, 0, 0, loc).Add(-time.Second)
+			count := 0
+			for cur := ct.NextAfter(start); !cur.After(end); count++ {
+				next := ct.NextAfter(cur)
+				if !next.After(cur) {
+					t.Fatalf("NextAfter(%s) = %s, not after the given time", cur, next)
+				}
+				cur = next
+			}
+			tester.AssertEqual(t, tc.want, count)
 		})
 	}
 }

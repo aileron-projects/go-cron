@@ -1,4 +1,4 @@
-<!-- markdownlint-disable MD033 MD041 -->
+<!-- markdownlint-disable MD013 MD033 MD041 -->
 
 <div align="center">
 
@@ -51,14 +51,14 @@ defer c.Stop() // Stops scheduling new jobs. Running jobs are not interrupted.
 
 Main options of `cron.Config`:
 
-| Field            | Description                                                     | Default            |
-| :--------------- | :-------------------------------------------------------------- | :----------------- |
-| `Crontab`        | Cron expression                                                 | (required)         |
-| `JobFunc`        | Job to run                                                      | (required)         |
-| `MaxConcurrency` | Max number of jobs running at once. Excess runs are declined.   | `1`                |
-| `MaxRetry`       | Max number of retries when `JobFunc` returns an error           | `0` (no retry)     |
-| `WithContext`    | Provides the `context.Context` for each run                     | `context.Background` |
-| `EventHook`      | Receives job events (run, declined, failed, panicked, ...)      | none               |
+| Field            | Description                                                   | Default              |
+| :--------------- | :------------------------------------------------------------ | :------------------- |
+| `Crontab`        | Cron expression                                               | (required)           |
+| `JobFunc`        | Job to run                                                    | (required)           |
+| `MaxConcurrency` | Max number of jobs running at once. Excess runs are declined. | `1`                  |
+| `MaxRetry`       | Max number of retries when `JobFunc` returns an error         | `0` (no retry)       |
+| `WithContext`    | Provides the `context.Context` for each run                   | `context.Background` |
+| `EventHook`      | Receives job events (run, declined, failed, panicked, ...)    | none                 |
 
 See [GoDoc](https://pkg.go.dev/github.com/aileron-projects/go-cron#Config) for the full reference,
 including the list of events.
@@ -101,15 +101,31 @@ TZ=UTC * * * * * *
 > [!IMPORTANT]
 > "Day of month" and "Day of week" are combined with **AND** (standard cron uses OR).
 
+### Timezone and DST
+
+Schedules are evaluated in the wall clock time of the timezone.
+If `TZ=` is omitted, the local timezone (`time.Local`) is used.
+
+In timezones with daylight saving time (DST), the following rules apply:
+
+- **When DST starts**, scheduled times that do not exist are **skipped**.
+  For example, when the clock jumps from 02:00 to 03:00, `0 30 2 * * *` does not run on that day.
+- **When DST ends**, scheduled times that occur twice run **only once**.
+  For example, when the clock goes back from 02:00 to 01:00, `0 30 1 * * *` runs once on that day.
+  Jobs such as `* * * * * *` do not run during the repeated hour.
+
+> [!TIP]
+> Use `TZ=UTC` to avoid DST effects. UTC has no DST.
+
 ### Aliases
 
-| Alias                 | Equivalent  |
-| :-------------------- | :---------- |
-| `CRON_TZ=`            | `TZ=`       |
-| `@monthly`            | `0 0 1 * *` |
-| `@weekly`             | `0 0 * * 0` |
-| `@daily`              | `0 0 * * *` |
-| `@hourly`             | `0 * * * *` |
+| Alias                     | Equivalent                  |
+| :------------------------ | :-------------------------- |
+| `CRON_TZ=`                | `TZ=`                       |
+| `@monthly`                | `0 0 1 * *`                 |
+| `@weekly`                 | `0 0 * * 0`                 |
+| `@daily`                  | `0 0 * * *`                 |
+| `@hourly`                 | `0 * * * *`                 |
 | `@sunday` ... `@saturday` | `0 0 * * 0` ... `0 0 * * 6` |
 
 Aliases can be combined with a timezone, e.g. `TZ=Asia/Tokyo @daily`.
@@ -119,12 +135,12 @@ Aliases can be combined with a timezone, e.g. `TZ=Asia/Tokyo @daily`.
 Takes a duration in the [time.ParseDuration](https://pkg.go.dev/time#ParseDuration) format
 that is greater than `0s` and less than `24h`. It is converted to an equivalent cron expression.
 
-| Duration  | Resolved cron        |
-| :-------- | :------------------- |
-| `1s`      | `*/1 * * * * *`      |
-| `15m30s`  | `*/30 */15 * * * *`  |
-| `1h30m`   | `0 */30 */1 * * *`   |
-| `0s`, `24h` | error              |
+| Duration    | Resolved cron       |
+| :---------- | :------------------ |
+| `1s`        | `*/1 * * * * *`     |
+| `15m30s`    | `*/30 */15 * * * *` |
+| `1h30m`     | `0 */30 */1 * * *`  |
+| `0s`, `24h` | error               |
 
 ## Docs & Examples
 

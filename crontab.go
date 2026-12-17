@@ -24,15 +24,13 @@ type Crontab struct {
 // one scheduled day within the next 10 years.
 // There is no particular reason for 10 years; 1 year may be enough.
 func (c *Crontab) schedulableIn10years() bool {
-	now := c.timeNow()
-	var day, week int
-	var month time.Month
-	for range 10 * 366 { // Up to 10 years.
-		now = now.Add(24 * time.Hour)
-		month = now.Month()
-		day = now.Day()
-		week = int(now.Weekday())
-		if c.day&(1<<day) > 0 && c.week&(1<<week) > 0 && c.month&(1<<month) > 0 {
+	y, m, d := c.timeNow().Date()
+	for i := range 10 * 366 { // Up to 10 years.
+		// Move by calendar days, not by 24 hours, because a day is
+		// 23 or 25 hours long when DST starts or ends.
+		// time.Date normalizes overflowed days, e.g. Jan 32 becomes Feb 1.
+		day := time.Date(y, m, d+i+1, 0, 0, 0, 0, time.UTC)
+		if c.day&(1<<day.Day()) > 0 && c.week&(1<<day.Weekday()) > 0 && c.month&(1<<day.Month()) > 0 {
 			return true
 		}
 	}
@@ -63,6 +61,13 @@ func (c *Crontab) Next() time.Time {
 
 // NextAfter returns the next scheduled time after t.
 // The returned time has the same location as t.
+//
+// Schedules are evaluated in the wall clock time of the location.
+// When DST starts or ends, it behaves as follows.
+//   - A scheduled time that does not exist is skipped,
+//     e.g. 02:30 when the clock jumps from 02:00 to 03:00.
+//   - A scheduled time that occurs twice is scheduled only once,
+//     e.g. 01:30 when the clock goes back from 02:00 to 01:00.
 func (c *Crontab) NextAfter(t time.Time) time.Time {
 	now := t
 	loc := now.Location()
@@ -81,25 +86,45 @@ func (c *Crontab) NextAfter(t time.Time) time.Time {
 				month = 1
 				year += 1
 			}
-			now = time.Date(year, month, 1, 0, 0, 0, 0, loc)
+			now = time.Date(year, month, 1, 12, 0, 0, 0, loc) // See nextDay for 12:00.
 			hour, min, sec = -1, -1, -1
 			continue
 		}
 		if c.day&(1<<day) == 0 || c.week&(1<<week) == 0 { // No schedule on this day of month or day of week.
-			now = now.Add(24 * time.Hour) // Move to the next day.
+			now = nextDay(year, month, day, loc)
 			hour, min, sec = -1, -1, -1
 			continue
 		}
 
 		h, m, s, ok := c.nextClock(hour, min, sec)
 		if !ok { // No schedule left on this day.
-			now = now.Add(24 * time.Hour) // Move to the next day.
+			now = nextDay(year, month, day, loc)
 			hour, min, sec = -1, -1, -1
 			continue
 		}
 
-		return time.Date(year, month, day, h, m, s, 0, loc)
+		next := time.Date(year, month, day, h, m, s, 0, loc)
+		if nh, nm, ns := next.Clock(); nh != h || nm != m || ns != s || !next.After(t) {
+			// Skip the time and search the next scheduled time on the same day if
+			//   - the time does not exist because DST starts (time.Date normalizes it), or
+			//   - the time occurs twice because DST ends and time.Date returned
+			//     the occurrence that has already passed.
+			hour, min, sec = h, m, s
+			continue
+		}
+		return next
 	}
+}
+
+// nextDay returns a time on the next calendar day of the given date.
+// It moves by calendar days instead of adding 24 hours,
+// because a day is 23 or 25 hours long when DST starts or ends.
+// The returned time is at 12:00 because 00:00 does not exist
+// in some locations where DST starts at midnight.
+// Only the date of the returned time should be used.
+func nextDay(year int, month time.Month, day int, loc *time.Location) time.Time {
+	// time.Date normalizes overflowed days, e.g. Jan 32 becomes Feb 1.
+	return time.Date(year, month, day+1, 12, 0, 0, 0, loc)
 }
 
 // nextClock returns the earliest scheduled time of day
