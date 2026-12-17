@@ -11,12 +11,15 @@ import (
 // Crontab is a parsed cron expression.
 // Use [Parse] to create a Crontab.
 type Crontab struct {
-	second  uint64
-	minute  uint64
-	hour    uint64
-	day     uint64
-	month   uint64
-	week    uint64
+	second uint64
+	minute uint64
+	hour   uint64
+	day    uint64
+	month  uint64
+	week   uint64
+	// loc is the timezone that the schedule is evaluated in.
+	// It is given by "TZ=" or time.Local by default.
+	loc     *time.Location
 	timeNow func() time.Time
 }
 
@@ -62,15 +65,21 @@ func (c *Crontab) Next() time.Time {
 // NextAfter returns the next scheduled time after t.
 // The returned time has the same location as t.
 //
-// Schedules are evaluated in the wall clock time of the location.
+// Schedules are evaluated in the wall clock time of the timezone
+// of the crontab ("TZ=" or time.Local by default), regardless of the location of t.
+// For example, "TZ=Asia/Tokyo 0 0 9 * * *" returns 00:00 UTC (09:00 JST)
+// for t in UTC.
 // When DST starts or ends, it behaves as follows.
 //   - A scheduled time that does not exist is skipped,
 //     e.g. 02:30 when the clock jumps from 02:00 to 03:00.
 //   - A scheduled time that occurs twice is scheduled only once,
 //     e.g. 01:30 when the clock goes back from 02:00 to 01:00.
 func (c *Crontab) NextAfter(t time.Time) time.Time {
-	now := t
-	loc := now.Location()
+	loc := c.loc
+	if loc == nil {
+		loc = time.Local // Crontab is not created by Parse. Use the same default as Parse.
+	}
+	now := t.In(loc) // Evaluate the schedule in the timezone of the crontab.
 	hour, min, sec := now.Clock()
 
 	var year, day, week int
@@ -112,7 +121,9 @@ func (c *Crontab) NextAfter(t time.Time) time.Time {
 			hour, min, sec = h, m, s
 			continue
 		}
-		return next
+		// next was calculated in the timezone of the crontab.
+		// Convert it back to the location of t. The instant does not change.
+		return next.In(t.Location())
 	}
 }
 
@@ -242,6 +253,7 @@ func Parse(crontab string) (*Crontab, error) {
 	}
 
 	c := &Crontab{
+		loc:     loc,
 		timeNow: func() time.Time { return time.Now().In(loc) },
 	}
 	switch len(fields) {
