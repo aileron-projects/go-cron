@@ -59,6 +59,7 @@ func NewCron(c *Config) (*Cron, error) {
 	}
 	return &Cron{
 		cron:      ct,
+		stop:      make(chan struct{}, 1),
 		timeAfter: time.After,
 		runner: &runner{
 			maxRetry:    max(0, c.MaxRetry),
@@ -77,7 +78,10 @@ type Cron struct {
 	started atomic.Bool
 	cron    *Crontab
 	runner  *runner
-	// stop is used to stop the cron.
+	// stop receives a stop request from Stop.
+	// It has a buffer of 1, so Stop never blocks and
+	// the request is kept until Start receives it.
+	// It is created in NewCron and never replaced.
 	stop      chan struct{}
 	timeAfter func(time.Duration) <-chan time.Time
 }
@@ -101,15 +105,15 @@ func (c *Cron) WithTimeFunc(timeNow func() time.Time) {
 // the cron recalibrates the timer after 9 minutes 30 seconds.
 // Start blocks until [Cron.Stop] is called. Run it in a new goroutine
 // if blocking is not desired, as shown below.
+// The cron can be started again after Start returns.
 //
 //	cron, _ := cron.NewCron(.....)
 //	go cron.Start()
 func (c *Cron) Start() {
 	if c.started.Swap(true) {
-		return // already running.
+		return // Already running.
 	}
 	defer c.started.Store(false)
-	c.stop = make(chan struct{}, 1)
 
 	for {
 		now := c.cron.Now()
@@ -128,15 +132,30 @@ func (c *Cron) Start() {
 		case <-c.stop:
 			return
 		}
+		select {
+		case <-c.stop:
+			// The timer and Stop may be ready at the same time and
+			// select chooses one at random. Do not run a job after Stop.
+			return
+		default:
+		}
 		c.runner.Run() // Run must not block.
 	}
 }
 
 // Stop stops scheduling new jobs.
 // It does not stop jobs that are already running.
+// It never blocks and can be called multiple times.
+// If Stop is called while [Cron.Start] is not running,
+// the next Start returns immediately. This makes the following code
+// work even if Stop is called before Start actually starts.
+//
+//	go cron.Start()
+//	cron.Stop()
 func (c *Cron) Stop() {
-	if c.started.Load() {
-		c.stop <- struct{}{}
+	select {
+	case c.stop <- struct{}{}:
+	default: // A stop request is already pending.
 	}
 }
 
