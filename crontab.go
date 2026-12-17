@@ -91,45 +91,55 @@ func (c *Crontab) NextAfter(t time.Time) time.Time {
 			continue
 		}
 
-		s := nextTime(c.second, sec, 59) // Find the next scheduled second.
-
-		m := min
-		if min == -1 || s <= sec || c.minute&(1<<min) == 0 {
-			m = nextTime(c.minute, min, 59)
-		}
-
-		h := hour
-		if hour == -1 || m < min || (m == min && s <= sec) || c.hour&(1<<hour) == 0 {
-			h = nextTime(c.hour, hour, 23)
-			if h <= hour {
-				now = now.Add(24 * time.Hour)
-				hour, min, sec = -1, -1, -1
-				continue
-			}
+		h, m, s, ok := c.nextClock(hour, min, sec)
+		if !ok { // No schedule left on this day.
+			now = now.Add(24 * time.Hour) // Move to the next day.
+			hour, min, sec = -1, -1, -1
+			continue
 		}
 
 		return time.Date(year, month, day, h, m, s, 0, loc)
 	}
 }
 
-// nextTime returns the next scheduled value after now.
-// It wraps around to the smallest value if none is found up to max.
-// max should be
+// nextClock returns the earliest scheduled time of day
+// that is strictly after hour:min:sec on the same day.
+// Use -1 for all of hour, min and sec to search from the start of the day
+// (00:00:00 is included).
+// ok is false if there is no scheduled time left on the day.
+func (c *Crontab) nextClock(hour, min, sec int) (h, m, s int, ok bool) {
+	if hour < 0 {
+		hour, min, sec = 0, 0, -1 // Include 00:00:00.
+	}
+	for h = firstFrom(c.hour, hour, 23); h >= 0; h = firstFrom(c.hour, h+1, 23) {
+		if h > hour { // The hour has advanced. Use the earliest minute and second.
+			return h, firstFrom(c.minute, 0, 59), firstFrom(c.second, 0, 59), true
+		}
+		for m = firstFrom(c.minute, min, 59); m >= 0; m = firstFrom(c.minute, m+1, 59) {
+			if m > min { // The minute has advanced. Use the earliest second.
+				return h, m, firstFrom(c.second, 0, 59), true
+			}
+			if s = firstFrom(c.second, sec+1, 59); s >= 0 {
+				return h, m, s, true
+			}
+		}
+	}
+	return 0, 0, 0, false
+}
+
+// firstFrom returns the smallest value in [from, last]
+// whose bit is set in targets. It returns -1 if there is none.
+// last should be
 //   - 23 for hours
 //   - 59 for minutes
 //   - 59 for seconds
-func nextTime(targets uint64, now int, max int) int {
-	for i := now + 1; i <= max; i++ {
+func firstFrom(targets uint64, from int, last int) int {
+	for i := max(from, 0); i <= last; i++ {
 		if targets&(1<<i) > 0 {
 			return i
 		}
 	}
-	for i := 0; i <= now; i++ {
-		if targets&(1<<i) > 0 {
-			return i
-		}
-	}
-	return 0
+	return -1
 }
 
 // Parse parses the given cron expression and returns a Crontab.

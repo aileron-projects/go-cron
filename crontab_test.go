@@ -116,6 +116,13 @@ func TestCrontab_NextAfter(t *testing.T) {
 		"range step hour 01": {"0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC)},    // 00:00:00 > 15:00:00
 		"range step hour 02": {"0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 18, 00, 00, 0, time.UTC)}, // 15:00:00 > 18:00:00
 		"range step hour 03": {"0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 20, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 23, 00, 00, 0, time.UTC)}, // 20:00:00 > 23:00:00
+		// Regression: lower fields must be reset to their minimum when an upper field advances.
+		"reset sec on min carry":      {"TZ=UTC 0,30 5 * * * *", time.Date(2000, 1, 1, 10, 3, 10, 0, time.UTC), time.Date(2000, 1, 1, 10, 5, 0, 0, time.UTC)},      // 10:03:10 > 10:05:00
+		"reset sec on wildcard":       {"TZ=UTC * 5 * * * *", time.Date(2000, 1, 1, 10, 3, 10, 0, time.UTC), time.Date(2000, 1, 1, 10, 5, 0, 0, time.UTC)},         // 10:03:10 > 10:05:00
+		"reset sec on min step":       {"TZ=UTC 0,30 */5 * * * *", time.Date(2000, 1, 1, 10, 3, 10, 0, time.UTC), time.Date(2000, 1, 1, 10, 5, 0, 0, time.UTC)},    // 10:03:10 > 10:05:00
+		"reset min on hour carry":     {"TZ=UTC 0 0,30 9-17 * * *", time.Date(2000, 1, 1, 8, 15, 0, 0, time.UTC), time.Date(2000, 1, 1, 9, 0, 0, 0, time.UTC)},     // 08:15:00 > 09:00:00
+		"reset min on hour step":      {"TZ=UTC 0 */15 9-17 * * *", time.Date(2000, 1, 1, 8, 20, 0, 0, time.UTC), time.Date(2000, 1, 1, 9, 0, 0, 0, time.UTC)},     // 08:20:00 > 09:00:00
+		"reset min/sec on hour carry": {"TZ=UTC 0,30 0,30 9-17 * * *", time.Date(2000, 1, 1, 8, 30, 10, 0, time.UTC), time.Date(2000, 1, 1, 9, 0, 0, 0, time.UTC)}, // 08:30:10 > 09:00:00
 	}
 
 	for name, tc := range testCases {
@@ -129,24 +136,26 @@ func TestCrontab_NextAfter(t *testing.T) {
 	}
 }
 
-func TestNextTime(t *testing.T) {
+func TestFirstFrom(t *testing.T) {
 	t.Parallel()
 
 	testCases := map[string]struct {
 		targets uint64
-		now     int
-		max     int
+		from    int
+		last    int
 		want    int
 	}{
-		"case00": {0, 0, 9, 0},
-		"case01": {0b_00011, 0, 9, 1},
-		"case02": {0b_00101, 0, 9, 2},
-		"case03": {0b_10000_00001, 0, 9, 9},
-		"case04": {0b_00001_00000_00001, 0, 9, 0},
+		"no targets":       {0, 0, 9, -1},
+		"from is target":   {0b_00011, 0, 9, 0},
+		"skip to next":     {0b_00101, 1, 9, 2},
+		"last is target":   {0b_10000_00001, 1, 9, 9},
+		"beyond last":      {0b_00001_00000_00001, 1, 9, -1},
+		"negative from":    {0b_00001, -1, 9, 0},
+		"from beyond last": {0b_00001, 10, 9, -1},
 	}
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
-			got := nextTime(tc.targets, tc.now, tc.max)
+			got := firstFrom(tc.targets, tc.from, tc.last)
 			tester.AssertEqual(t, tc.want, got)
 		})
 	}
@@ -445,7 +454,7 @@ func TestParseValue(t *testing.T) {
 		"case15": {"*/2", 0, 9, 0b_01010_10101, ""},
 		"case16": {"*/3", 0, 9, 0b_10010_01001, ""},
 		"case17": {"1/3", 0, 9, 0b_00100_10010, ""},
-		"case18": {"10/3", 0, 9, 0, "value should be <=9: `10`"}, // Our of range,
+		"case18": {"10/3", 0, 9, 0, "value should be <=9: `10`"}, // Out of range.
 		"case19": {"1-6/2", 0, 9, 0b_00001_01010, ""},
 		"case20": {"6-1/2", 0, 9, 0, "range should be 0<=start<=end<=9: 6-1"},
 		"case21": {"x-6/2", 0, 9, 0, "not an integer: `x`"},
