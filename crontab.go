@@ -23,17 +23,19 @@ type Crontab struct {
 	timeNow func() time.Time
 }
 
-// schedulableIn10years reports whether the crontab has at least
-// one scheduled day within the next 10 years.
-// There is no particular reason for 10 years; 1 year may be enough.
-func (c *Crontab) schedulableIn10years() bool {
-	y, m, d := c.timeNow().Date()
-	for i := range 10 * 366 { // Up to 10 years.
-		// Move by calendar days, not by 24 hours, because a day is
-		// 23 or 25 hours long when DST starts or ends.
-		// time.Date normalizes overflowed days, e.g. Jan 32 becomes Feb 1.
-		day := time.Date(y, m, d+i+1, 0, 0, 0, 0, time.UTC)
-		if c.day&(1<<day.Day()) > 0 && c.week&(1<<day.Weekday()) > 0 && c.month&(1<<day.Month()) > 0 {
+// schedulable reports whether the crontab has at least one scheduled day.
+// Every existing date, including Feb 29th, falls on every day of week
+// in some year because the Gregorian calendar repeats every 400 years.
+// So it is enough to check that at least one day of month exists
+// in at least one month. Day of week does not need to be checked.
+// Note that a schedule can be very rare.
+// For example, "0 0 29 2 MON" (Monday, Feb 29th) runs only once every 12 to 40 years.
+func (c *Crontab) schedulable() bool {
+	// maxDays is the maximum number of days in each month.
+	// February has 29 days in leap years.
+	maxDays := [13]int{0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
+	for m := 1; m <= 12; m++ {
+		if c.month&(1<<m) > 0 && firstFrom(c.day, 1, maxDays[m]) >= 0 {
 			return true
 		}
 	}
@@ -288,7 +290,7 @@ func Parse(crontab string) (*Crontab, error) {
 	if c.week, err = parseValue(normalizeWeek(fields[5]), 0, 6); err != nil {
 		return nil, &ParseError{Inner: err, What: "day of week", Value: fields[5]}
 	}
-	if !c.schedulableIn10years() {
+	if !c.schedulable() {
 		return nil, &ParseError{What: "schedule (unschedulable)", Value: crontab}
 	}
 	return c, nil

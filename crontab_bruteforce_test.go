@@ -32,10 +32,11 @@ func bruteForceNextTime(c *Crontab, t time.Time, limit time.Duration) time.Time 
 // It is a reference implementation of [Crontab.NextAfter]
 // for crontabs whose time of day is 00:00:00 ("0 0 0 ...").
 // It checks only the day of month, month and day-of-week fields and
-// gives up after 20 years and returns the zero time.
+// gives up after 400 years and returns the zero time.
+// 400 years is enough because the Gregorian calendar repeats every 400 years.
 func bruteForceNextDay(c *Crontab, t time.Time) time.Time {
 	y, m, d := t.Date()
-	for i := 1; i <= 20*366; i++ { // Up to 20 years.
+	for i := 1; i <= 400*366; i++ { // Up to 400 years.
 		// time.Date normalizes overflowed days, e.g. Jan 32 becomes Feb 1.
 		day := time.Date(y, m, d+i, 0, 0, 0, 0, time.UTC)
 		if c.day&(1<<day.Day()) > 0 && c.month&(1<<day.Month()) > 0 && c.week&(1<<day.Weekday()) > 0 {

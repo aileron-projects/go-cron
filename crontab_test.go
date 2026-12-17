@@ -475,6 +475,42 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// TestParse_Schedulable checks that only expressions
+// without any existing date are rejected.
+// Rare but existing dates must be accepted.
+func TestParse_Schedulable(t *testing.T) {
+	t.Parallel()
+
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	testCases := map[string]struct {
+		exp  string
+		want time.Time // Next scheduled time after start. Zero if unschedulable.
+	}{
+		"feb 29th":                   {"TZ=UTC 0 0 29 2 *", time.Date(2028, 2, 29, 0, 0, 0, 0, time.UTC)},
+		"monday feb 29th":            {"TZ=UTC 0 0 29 2 MON", time.Date(2044, 2, 29, 0, 0, 0, 0, time.UTC)},
+		"friday 13th":                {"TZ=UTC 0 0 13 * FRI", time.Date(2026, 2, 13, 0, 0, 0, 0, time.UTC)},
+		"apr 30th":                   {"TZ=UTC 0 0 30 4 *", time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC)},
+		"31st in feb or mar":         {"TZ=UTC 0 0 31 2,3 *", time.Date(2026, 3, 31, 0, 0, 0, 0, time.UTC)},
+		"30th or 31st in feb or apr": {"TZ=UTC 0 0 30,31 2,4 *", time.Date(2026, 4, 30, 0, 0, 0, 0, time.UTC)},
+		"feb 30th":                   {"TZ=UTC 0 0 30 2 *", time.Time{}},
+		"feb 31st":                   {"TZ=UTC 0 0 31 2 *", time.Time{}},
+		"apr 31st":                   {"TZ=UTC 0 0 31 4 *", time.Time{}},
+		"31st in short months":       {"TZ=UTC 0 0 31 2,4,6,9,11 *", time.Time{}},
+		"feb 30th on monday":         {"TZ=UTC 0 0 30 2 MON", time.Time{}},
+	}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			ct, err := Parse(tc.exp)
+			if tc.want.IsZero() {
+				tester.AssertEqualErr(t, &ParseError{What: "schedule (unschedulable)"}, err)
+				return
+			}
+			tester.AssertEqual(t, nil, err)
+			tester.AssertEqual(t, tc.want.Format(time.RFC3339), ct.NextAfter(start).Format(time.RFC3339))
+		})
+	}
+}
+
 // TestParse_Timezone checks that the timezone name is kept as-is,
 // including when it is combined with an alias.
 // Timezone names are case-sensitive on Linux, e.g. "ASIA/TOKYO" is an unknown timezone.
