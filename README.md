@@ -66,7 +66,7 @@ including the list of events.
 ### Calculate the next time
 
 ```go
-ct, err := cron.Parse("0 0 0 */5 * *") // Every 5 days at 00:00:00.
+ct, err := cron.Parse("TZ=UTC 0 0 0 */5 * *") // Every 5 days at 00:00:00.
 if err != nil {
     log.Fatal(err)
 }

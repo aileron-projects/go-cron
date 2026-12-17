@@ -88,35 +88,35 @@ func TestCrontab_NextAfter(t *testing.T) {
 		"case52":             {"TZ=UTC   0 0 0 * * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 2, 0, 0, 0, 0, time.UTC)},      // 2000/01/01=SAT > 2000/01/02=SUN
 		"case53":             {"TZ=Local 0 0 0 * * FRI", time.Date(2000, 1, 1, 0, 0, 0, 0, time.Local), time.Date(2000, 1, 7, 0, 0, 0, 0, time.Local)},  // 2000/01/01=SAT > 2000/01/07=FRI
 		"case54":             {"TZ=UTC   0 0 0 * * FRI", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 7, 0, 0, 0, 0, time.UTC)},      // 2000/01/01=SAT > 2000/01/07=FRI
-		"Day31_01":           {"0 0 0 31 * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 31, 0, 0, 0, 0, time.UTC)},               // 1/1 > 1/31
-		"Day31_02":           {"0 0 0 31 * *", time.Date(2000, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 3, 31, 0, 0, 0, 0, time.UTC)},               // 2/1 > 3/31
-		"Day31_03":           {"0 0 0 31 * *", time.Date(2000, 12, 31, 0, 0, 0, 0, time.UTC), time.Date(2001, 1, 31, 0, 0, 0, 0, time.UTC)},             // 12/31 > 1/31
-		"LeapYear_01":        {"0 0 0 29 2 *", time.Date(2000, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 2, 29, 0, 0, 0, 0, time.UTC)},               // 2000/02/01 > 2000/02/29
-		"LeapYear_02":        {"0 0 0 29 2 *", time.Date(2000, 2, 29, 0, 0, 0, 0, time.UTC), time.Date(2004, 2, 29, 0, 0, 0, 0, time.UTC)},              // 2000/02/29 > 2004/02/29
-		"LeapYear_03":        {"0 0 0 29 2 *", time.Date(2000, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2004, 2, 29, 0, 0, 0, 0, time.UTC)},               // 2000/03/01 > 2004/02/29
-		"Day&WeekDay_01":     {"0 0 0 23 * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 23, 0, 0, 0, 0, time.UTC)},             // 2000/01/01=SAT > 2000/01/23=SUN
-		"Day&WeekDay_02":     {"0 0 0 23 * SUN", time.Date(2000, 1, 23, 0, 0, 0, 0, time.UTC), time.Date(2000, 4, 23, 0, 0, 0, 0, time.UTC)},            // 2000/01/23=SUN > 2000/04/23=SUN
-		"At 1sec":            {"1 * * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 1, 0, time.UTC)},
-		"At 1min":            {"1 1 * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 1, 1, 0, time.UTC)},
-		"At 1o'clock":        {"1 1 1 * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 1, 1, 1, 0, time.UTC)},
-		"range sec 01":       {"10-30,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 10, 0, time.UTC)},      // 00:00:00 > 00:00:10
-		"range sec 02":       {"10-30,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 10, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 11, 0, time.UTC)},     // 00:00:10 > 00:00:11
-		"range sec 03":       {"10-30,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 30, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 45, 0, time.UTC)},     // 00:00:30 > 00:00:45
-		"range min 01":       {"0 10-30,45 * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 10, 0, 0, time.UTC)},      // 00:00:00 > 00:10:00
-		"range min 02":       {"0 10-30,45 * * * *", time.Date(2000, 1, 1, 0, 10, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 11, 00, 0, time.UTC)},    // 00:10:00 > 00:11:00
-		"range min 03":       {"0 10-30,45 * * * *", time.Date(2000, 1, 1, 0, 30, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 45, 00, 0, time.UTC)},    // 00:30:00 > 00:45:00
-		"range hour 01":      {"0 0 15-20,23 * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC)},      // 00:00:00 > 15:00:00
-		"range hour 02":      {"0 0 15-20,23 * * *", time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 16, 00, 00, 0, time.UTC)},   // 15:00:00 > 16:00:00
-		"range hour 03":      {"0 0 15-20,23 * * *", time.Date(2000, 1, 1, 20, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 23, 00, 00, 0, time.UTC)},   // 20:00:00 > 23:00:00
-		"range step sec 01":  {"10-30/3,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 10, 0, time.UTC)},    // 00:00:00 > 00:00:10
-		"range step sec 02":  {"10-30/3,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 10, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 13, 0, time.UTC)},   // 00:00:10 > 00:00:13
-		"range step sec 03":  {"10-30/3,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 30, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 45, 0, time.UTC)},   // 00:00:30 > 00:00:45
-		"range step min 01":  {"0 10-30/3,45 * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 10, 0, 0, time.UTC)},    // 00:00:00 > 00:10:00
-		"range step min 02":  {"0 10-30/3,45 * * * *", time.Date(2000, 1, 1, 0, 10, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 13, 00, 0, time.UTC)},  // 00:10:00 > 00:13:00
-		"range step min 03":  {"0 10-30/3,45 * * * *", time.Date(2000, 1, 1, 0, 30, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 45, 00, 0, time.UTC)},  // 00:30:00 > 00:45:00
-		"range step hour 01": {"0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC)},    // 00:00:00 > 15:00:00
-		"range step hour 02": {"0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 18, 00, 00, 0, time.UTC)}, // 15:00:00 > 18:00:00
-		"range step hour 03": {"0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 20, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 23, 00, 00, 0, time.UTC)}, // 20:00:00 > 23:00:00
+		"Day31_01":           {"TZ=UTC 0 0 0 31 * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 31, 0, 0, 0, 0, time.UTC)},        // 1/1 > 1/31
+		"Day31_02":           {"TZ=UTC 0 0 0 31 * *", time.Date(2000, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 3, 31, 0, 0, 0, 0, time.UTC)},        // 2/1 > 3/31
+		"Day31_03":           {"TZ=UTC 0 0 0 31 * *", time.Date(2000, 12, 31, 0, 0, 0, 0, time.UTC), time.Date(2001, 1, 31, 0, 0, 0, 0, time.UTC)},      // 12/31 > 1/31
+		"LeapYear_01":        {"TZ=UTC 0 0 0 29 2 *", time.Date(2000, 2, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 2, 29, 0, 0, 0, 0, time.UTC)},        // 2000/02/01 > 2000/02/29
+		"LeapYear_02":        {"TZ=UTC 0 0 0 29 2 *", time.Date(2000, 2, 29, 0, 0, 0, 0, time.UTC), time.Date(2004, 2, 29, 0, 0, 0, 0, time.UTC)},       // 2000/02/29 > 2004/02/29
+		"LeapYear_03":        {"TZ=UTC 0 0 0 29 2 *", time.Date(2000, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2004, 2, 29, 0, 0, 0, 0, time.UTC)},        // 2000/03/01 > 2004/02/29
+		"Day&WeekDay_01":     {"TZ=UTC 0 0 0 23 * SUN", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 23, 0, 0, 0, 0, time.UTC)},      // 2000/01/01=SAT > 2000/01/23=SUN
+		"Day&WeekDay_02":     {"TZ=UTC 0 0 0 23 * SUN", time.Date(2000, 1, 23, 0, 0, 0, 0, time.UTC), time.Date(2000, 4, 23, 0, 0, 0, 0, time.UTC)},     // 2000/01/23=SUN > 2000/04/23=SUN
+		"At 1sec":            {"TZ=UTC 1 * * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 1, 0, time.UTC)},
+		"At 1min":            {"TZ=UTC 1 1 * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 1, 1, 0, time.UTC)},
+		"At 1o'clock":        {"TZ=UTC 1 1 1 * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 1, 1, 1, 0, time.UTC)},
+		"range sec 01":       {"TZ=UTC 10-30,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 10, 0, time.UTC)},      // 00:00:00 > 00:00:10
+		"range sec 02":       {"TZ=UTC 10-30,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 10, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 11, 0, time.UTC)},     // 00:00:10 > 00:00:11
+		"range sec 03":       {"TZ=UTC 10-30,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 30, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 45, 0, time.UTC)},     // 00:00:30 > 00:00:45
+		"range min 01":       {"TZ=UTC 0 10-30,45 * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 10, 0, 0, time.UTC)},      // 00:00:00 > 00:10:00
+		"range min 02":       {"TZ=UTC 0 10-30,45 * * * *", time.Date(2000, 1, 1, 0, 10, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 11, 00, 0, time.UTC)},    // 00:10:00 > 00:11:00
+		"range min 03":       {"TZ=UTC 0 10-30,45 * * * *", time.Date(2000, 1, 1, 0, 30, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 45, 00, 0, time.UTC)},    // 00:30:00 > 00:45:00
+		"range hour 01":      {"TZ=UTC 0 0 15-20,23 * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC)},      // 00:00:00 > 15:00:00
+		"range hour 02":      {"TZ=UTC 0 0 15-20,23 * * *", time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 16, 00, 00, 0, time.UTC)},   // 15:00:00 > 16:00:00
+		"range hour 03":      {"TZ=UTC 0 0 15-20,23 * * *", time.Date(2000, 1, 1, 20, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 23, 00, 00, 0, time.UTC)},   // 20:00:00 > 23:00:00
+		"range step sec 01":  {"TZ=UTC 10-30/3,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 10, 0, time.UTC)},    // 00:00:00 > 00:00:10
+		"range step sec 02":  {"TZ=UTC 10-30/3,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 10, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 13, 0, time.UTC)},   // 00:00:10 > 00:00:13
+		"range step sec 03":  {"TZ=UTC 10-30/3,45 * * * * *", time.Date(2000, 1, 1, 0, 0, 30, 0, time.UTC), time.Date(2000, 1, 1, 0, 0, 45, 0, time.UTC)},   // 00:00:30 > 00:00:45
+		"range step min 01":  {"TZ=UTC 0 10-30/3,45 * * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 10, 0, 0, time.UTC)},    // 00:00:00 > 00:10:00
+		"range step min 02":  {"TZ=UTC 0 10-30/3,45 * * * *", time.Date(2000, 1, 1, 0, 10, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 13, 00, 0, time.UTC)},  // 00:10:00 > 00:13:00
+		"range step min 03":  {"TZ=UTC 0 10-30/3,45 * * * *", time.Date(2000, 1, 1, 0, 30, 0, 0, time.UTC), time.Date(2000, 1, 1, 0, 45, 00, 0, time.UTC)},  // 00:30:00 > 00:45:00
+		"range step hour 01": {"TZ=UTC 0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC)},    // 00:00:00 > 15:00:00
+		"range step hour 02": {"TZ=UTC 0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 15, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 18, 00, 00, 0, time.UTC)}, // 15:00:00 > 18:00:00
+		"range step hour 03": {"TZ=UTC 0 0 15-20/3,23 * * *", time.Date(2000, 1, 1, 20, 0, 0, 0, time.UTC), time.Date(2000, 1, 1, 23, 00, 00, 0, time.UTC)}, // 20:00:00 > 23:00:00
 		// Regression: lower fields must be reset to their minimum when an upper field advances.
 		"reset sec on min carry":      {"TZ=UTC 0,30 5 * * * *", time.Date(2000, 1, 1, 10, 3, 10, 0, time.UTC), time.Date(2000, 1, 1, 10, 5, 0, 0, time.UTC)},      // 10:03:10 > 10:05:00
 		"reset sec on wildcard":       {"TZ=UTC * 5 * * * *", time.Date(2000, 1, 1, 10, 3, 10, 0, time.UTC), time.Date(2000, 1, 1, 10, 5, 0, 0, time.UTC)},         // 10:03:10 > 10:05:00
@@ -176,7 +176,7 @@ func TestCrontab_NextAfter_DST(t *testing.T) {
 	}
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
-			ct, err := Parse(tc.cron)
+			ct, err := Parse("TZ=" + tc.t.Location().String() + " " + tc.cron)
 			tester.AssertEqual(t, nil, err)
 			got := ct.NextAfter(tc.t)
 			// Compare as strings to check the UTC offset (e.g. EDT or EST) and
@@ -184,6 +184,58 @@ func TestCrontab_NextAfter_DST(t *testing.T) {
 			tester.AssertEqual(t, tc.want.Format(time.RFC3339), got.Format(time.RFC3339))
 		})
 	}
+}
+
+// TestCrontab_NextAfter_Location checks that schedules are evaluated in
+// the timezone of the crontab regardless of the location of the given time,
+// and that the returned time has the same location as the given time.
+func TestCrontab_NextAfter_Location(t *testing.T) {
+	t.Parallel()
+
+	jst, err := time.LoadLocation("Asia/Tokyo") // UTC+9 without DST.
+	tester.AssertEqual(t, nil, err)
+	ny, err := time.LoadLocation("America/New_York")
+	tester.AssertEqual(t, nil, err)
+
+	testCases := map[string]struct {
+		cron string
+		t    time.Time
+		want time.Time
+	}{
+		"utc input":          {"TZ=Asia/Tokyo 0 0 9 * * *", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)}, // 09:00 JST = 00:00 UTC.
+		"utc input same day": {"TZ=Asia/Tokyo 0 0 9 * * *", time.Date(2025, 12, 31, 23, 0, 0, 0, time.UTC), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+		"jst input":          {"TZ=Asia/Tokyo 0 0 9 * * *", time.Date(2026, 1, 1, 0, 0, 0, 0, jst), time.Date(2026, 1, 1, 9, 0, 0, 0, jst)},
+		"ny input":           {"TZ=Asia/Tokyo 0 0 9 * * *", time.Date(2026, 1, 1, 0, 0, 0, 0, ny), time.Date(2026, 1, 1, 19, 0, 0, 0, ny)},                 // 09:00 JST = 19:00 EST.
+		"day differs":        {"TZ=Asia/Tokyo 0 0 0 1 * *", time.Date(2026, 1, 31, 16, 0, 0, 0, time.UTC), time.Date(2026, 2, 28, 15, 0, 0, 0, time.UTC)},  // t is 02-01 01:00 JST, so 02-01 00:00 JST has passed. 03-01 00:00 JST = 02-28 15:00 UTC.
+		"weekday differs":    {"TZ=Asia/Tokyo 0 0 0 * * MON", time.Date(2026, 1, 4, 16, 0, 0, 0, time.UTC), time.Date(2026, 1, 11, 15, 0, 0, 0, time.UTC)}, // t is 01-05 (Mon) 01:00 JST. 01-12 (Mon) 00:00 JST = 01-11 15:00 UTC.
+	}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			ct, err := Parse(tc.cron)
+			tester.AssertEqual(t, nil, err)
+			got := ct.NextAfter(tc.t)
+			tester.AssertEqual(t, tc.want.Format(time.RFC3339), got.Format(time.RFC3339))
+			tester.AssertEqual(t, tc.t.Location(), got.Location()) // Same location as the given time.
+		})
+	}
+
+	t.Run("nil location", func(t *testing.T) {
+		// A Crontab not created by Parse is evaluated in time.Local,
+		// the same as Parse without "TZ=". The location of t is not used.
+		local, err := Parse("0 0 9 * * *")
+		tester.AssertEqual(t, nil, err)
+		ct := *local
+		ct.loc = nil
+		in := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		tester.AssertEqual(t, local.NextAfter(in).Format(time.RFC3339), ct.NextAfter(in).Format(time.RFC3339))
+	})
+	t.Run("time func in utc", func(t *testing.T) {
+		// The timezone of the crontab is used even if the internal clock returns UTC.
+		ct, err := Parse("TZ=Asia/Tokyo 0 0 9 * * *")
+		tester.AssertEqual(t, nil, err)
+		ct.WithTimeFunc(func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) })
+		tester.AssertEqual(t, "2026-01-02T00:00:00Z", ct.Next().Format(time.RFC3339))
+	})
 }
 
 // TestCrontab_NextAfter_DSTYear calls NextAfter repeatedly over a year
