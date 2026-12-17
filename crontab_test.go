@@ -425,8 +425,51 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// TestParse_Timezone checks that the timezone name is kept as-is,
+// including when it is combined with an alias or "@every".
+// Timezone names are case-sensitive on Linux, e.g. "ASIA/TOKYO" is an unknown timezone.
+// The location name is checked because "ASIA/TOKYO" can be loaded
+// on case-insensitive file systems such as macOS.
+func TestParse_Timezone(t *testing.T) {
+	t.Parallel()
+
+	testCases := map[string]struct {
+		exp     string
+		want    string // Equivalent expression without alias.
+		locName string
+	}{
+		"plain":            {"TZ=Asia/Tokyo 0 0 * * *", "0 0 * * *", "Asia/Tokyo"},
+		"alias":            {"TZ=Asia/Tokyo @daily", "0 0 * * *", "Asia/Tokyo"},
+		"alias upper":      {"TZ=America/New_York @MONDAY", "0 0 * * 1", "America/New_York"},
+		"every":            {"TZ=America/New_York @every 1h30m", "0 */30 */1 * * *", "America/New_York"},
+		"cron_tz":          {"CRON_TZ=Europe/London 0 0 * * *", "0 0 * * *", "Europe/London"},
+		"cron_tz alias":    {"CRON_TZ=Europe/London @hourly", "0 * * * *", "Europe/London"},
+		"cron_tz every":    {"CRON_TZ=UTC @every 61s", "*/1 */1 * * * *", "UTC"},
+		"lowercase months": {"TZ=Asia/Tokyo 0 0 1 jan,jul mon-fri", "0 0 1 JAN,JUL MON-FRI", "Asia/Tokyo"},
+	}
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			ct, err := Parse(tc.exp)
+			tester.AssertEqual(t, nil, err)
+			tester.AssertEqual(t, tc.locName, ct.Now().Location().String())
+
+			want, err := Parse("TZ=UTC " + tc.want)
+			tester.AssertEqual(t, nil, err)
+			tester.AssertEqual(t, want.second, ct.second)
+			tester.AssertEqual(t, want.minute, ct.minute)
+			tester.AssertEqual(t, want.hour, ct.hour)
+			tester.AssertEqual(t, want.day, ct.day)
+			tester.AssertEqual(t, want.month, ct.month)
+			tester.AssertEqual(t, want.week, ct.week)
+		})
+	}
+}
+
 func TestReplaceAlias(t *testing.T) {
 	t.Parallel()
+
+	// The timezone field is removed by Parse before replaceAlias is called.
+	// See TestParse_Timezone for aliases combined with a timezone.
 
 	testCases := map[string]struct {
 		exp  string
@@ -434,42 +477,38 @@ func TestReplaceAlias(t *testing.T) {
 	}{
 		"case01": {"@monthly", "0 0 1 * *"},
 		"case02": {"@MONTHLY", "0 0 1 * *"},
-		"case03": {"CRON_TZ=UTC @monthly", "TZ=UTC 0 0 1 * *"},
-		"case04": {"@weekly", "0 0 * * 0"},
-		"case05": {"@WEEKLY", "0 0 * * 0"},
-		"case06": {"CRON_TZ=UTC @weekly", "TZ=UTC 0 0 * * 0"},
-		"case07": {"@daily", "0 0 * * *"},
-		"case08": {"@DAILY", "0 0 * * *"},
-		"case09": {"CRON_TZ=UTC @daily", "TZ=UTC 0 0 * * *"},
-		"case10": {"@hourly", "0 * * * *"},
-		"case12": {"@HOURLY", "0 * * * *"},
-		"case11": {"CRON_TZ=UTC @hourly", "TZ=UTC 0 * * * *"},
-		"case13": {"@sunday", "0 0 * * 0"},
-		"case14": {"@monday", "0 0 * * 1"},
-		"case15": {"@tuesday", "0 0 * * 2"},
-		"case16": {"@thursday", "0 0 * * 4"},
-		"case17": {"@friday", "0 0 * * 5"},
-		"case18": {"@saturday", "0 0 * * 6"},
-		"case19": {"@@", "@@"},
-		"case20": {"@foo", "@foo"},
-		"case21": {"FOO", "FOO"},
-		"case22": {"X", "X"},
-		"case23": {"@every", "@every"},
-		"case24": {"@every -1s", "@every -1s"},
-		"case25": {"@every 0s", "@every 0s"},
-		"case26": {"@every 24h", "@every 24h"},
-		"case27": {"@every 23h", "0 0 */23 * * *"},
-		"case28": {"@every 60m", "0 0 */1 * * *"},
-		"case29": {"@every 59m", "0 */59 * * * *"},
-		"case30": {"@every 60s", "0 */1 * * * *"},
-		"case31": {"@every 59s", "*/59 * * * * *"},
-		"case32": {"@every 30s", "*/30 * * * * *"},
-		"case33": {"@every 1s", "*/1 * * * * *"},
-		"case34": {"@every 23h59m59s", "*/59 */59 */23 * * *"},
-		"case35": {"@every 61m1s", "*/1 */1 */1 * * *"},
-		"case36": {"@every 61m61s", "*/1 */2 */1 * * *"},
-		"case37": {"@every 61s", "*/1 */1 * * * *"},
-		"case38": {"TZ=UTC @every 61s", "TZ=UTC */1 */1 * * * *"},
+		"case03": {"@weekly", "0 0 * * 0"},
+		"case04": {"@WEEKLY", "0 0 * * 0"},
+		"case05": {"@daily", "0 0 * * *"},
+		"case06": {"@DAILY", "0 0 * * *"},
+		"case07": {"@hourly", "0 * * * *"},
+		"case08": {"@HOURLY", "0 * * * *"},
+		"case09": {"@sunday", "0 0 * * 0"},
+		"case10": {"@monday", "0 0 * * 1"},
+		"case11": {"@tuesday", "0 0 * * 2"},
+		"case12": {"@wednesday", "0 0 * * 3"},
+		"case13": {"@thursday", "0 0 * * 4"},
+		"case14": {"@friday", "0 0 * * 5"},
+		"case15": {"@saturday", "0 0 * * 6"},
+		"case16": {"@@", "@@"},
+		"case17": {"@foo", "@foo"},
+		"case18": {"FOO", "FOO"},
+		"case19": {"X", "X"},
+		"case20": {"@every", "@every"},
+		"case21": {"@every -1s", "@every -1s"},
+		"case22": {"@every 0s", "@every 0s"},
+		"case23": {"@every 24h", "@every 24h"},
+		"case24": {"@every 23h", "0 0 */23 * * *"},
+		"case25": {"@every 60m", "0 0 */1 * * *"},
+		"case26": {"@every 59m", "0 */59 * * * *"},
+		"case27": {"@every 60s", "0 */1 * * * *"},
+		"case28": {"@every 59s", "*/59 * * * * *"},
+		"case29": {"@every 30s", "*/30 * * * * *"},
+		"case30": {"@every 1s", "*/1 * * * * *"},
+		"case31": {"@every 23h59m59s", "*/59 */59 */23 * * *"},
+		"case32": {"@every 61m1s", "*/1 */1 */1 * * *"},
+		"case33": {"@every 61m61s", "*/1 */2 */1 * * *"},
+		"case34": {"@every 61s", "*/1 */1 * * * *"},
 	}
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
