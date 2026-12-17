@@ -99,7 +99,22 @@ TZ=UTC * * * * * *
 | Day of week  |   Yes    | 0-6 or SUN-SAT  |  `*` `/` `,` `-`   |
 
 > [!IMPORTANT]
-> "Day of month" and "Day of week" are combined with **AND** (standard cron uses OR).
+> "Day of month" and "Day of week" are combined with **AND**.
+> This is different from standard cron (e.g. Vixie cron, cronie), which uses OR
+> when both fields are restricted.
+
+For example, `0 0 9 1-7 * MON` means 09:00:00 on the first Monday of every month.
+In standard cron, the same expression means 09:00:00 on day 1-7 of every month and on every Monday.
+
+| Expression          | This library (AND)                        | Standard cron (OR)                       |
+| ------------------- | ----------------------------------------- | ---------------------------------------- |
+| `0 0 9 1-7 * MON`   | First Monday of the month                 | Day 1-7 of the month, and every Monday   |
+| `0 0 0 13 * FRI`    | Friday the 13th                           | Every 13th, and every Friday             |
+| `0 0 0 1 * *`       | Day 1 of the month                        | Day 1 of the month                       |
+| `0 0 0 * * MON`     | Every Monday                              | Every Monday                             |
+
+If one of the fields is `*`, the result is the same as standard cron.
+To get the OR behavior, register two schedules, e.g. `0 0 0 1 * *` and `0 0 0 * * MON`.
 
 ### Timezone and DST
 

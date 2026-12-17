@@ -202,7 +202,11 @@ func firstFrom(targets uint64, from int, last int) int {
 //	Day of week  | Yes      | 0-6 or SUN-SAT  | * / , -
 //
 // Note that "Day of month" and "Day of week" are combined
-// with AND, unlike standard cron, which uses OR.
+// with AND, unlike standard cron, which uses OR when both fields are restricted.
+// For example, "0 0 9 1-7 * MON" means 09:00:00 on the first Monday of every month,
+// while standard cron runs it on day 1-7 of every month and on every Monday.
+// If one of the fields is "*", the result is the same as standard cron.
+// To get the OR behavior, use two schedules, e.g. "0 0 0 1 * *" and "0 0 0 * * MON".
 //
 // The following aliases are defined for convenience.
 //
