@@ -101,6 +101,22 @@ TZ=UTC * * * * * *
 > [!IMPORTANT]
 > "Day of month" and "Day of week" are combined with **AND** (standard cron uses OR).
 
+### Timezone and DST
+
+Schedules are evaluated in the wall clock time of the timezone.
+If `TZ=` is omitted, the local timezone (`time.Local`) is used.
+
+In timezones with daylight saving time (DST), the following rules apply:
+
+- **When DST starts**, scheduled times that do not exist are **skipped**.
+  For example, when the clock jumps from 02:00 to 03:00, `0 30 2 * * *` does not run on that day.
+- **When DST ends**, scheduled times that occur twice run **only once**.
+  For example, when the clock goes back from 02:00 to 01:00, `0 30 1 * * *` runs once on that day.
+  Jobs such as `* * * * * *` do not run during the repeated hour.
+
+> [!TIP]
+> Use `TZ=UTC` to avoid DST effects. UTC has no DST.
+
 ### Aliases
 
 | Alias                 | Equivalent  |
